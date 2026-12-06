@@ -1,0 +1,27 @@
+{
+  "format": "ARCHIVIO_TECNICO_ANAGRAFICO_JSON_V1",
+  "exportedAt": "2026-12-02T08:18:13.792Z",
+  "count": 2,
+  "records": [
+    {
+      "id": "rec_mx5usbea_hksrof",
+      "cno": "6",
+      "splitter": "5/3",
+      "permuta": "96",
+      "nome": ".",
+      "cognome": "Corsaro",
+      "paese": "Ragalna",
+      "updatedAt": 1796199467698
+    },
+    {
+      "id": "rec_mx5up53w_efuv8j",
+      "cno": "6",
+      "splitter": "5/2",
+      "permuta": "17",
+      "nome": "Salvatore",
+      "cognome": "Lauria",
+      "paese": "Ragalna",
+      "updatedAt": 1796199319580
+    }
+  ]
+}

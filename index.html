@@ -1,0 +1,3422 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Archivio Tecnico & Anagrafico — Ricerca Bidirezionale & QR JSON</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              300: '#93c5fd',
+              400: '#60a5fa',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+              950: '#172554'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Animazioni fluide per cambio pagina, modali e evidenziazione record */
+    @keyframes pageFadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes highlightPulse {
+      0% {
+        box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.55);
+      }
+      100% {
+        box-shadow: 0 0 0 12px rgba(59, 130, 246, 0);
+      }
+    }
+
+    .page-enter {
+      animation: pageFadeIn 0.22s ease-out both;
+    }
+
+    .record-highlight {
+      animation: highlightPulse 1.4s ease-out;
+      outline: 2px solid rgba(59, 130, 246, 0.75);
+    }
+
+    /* Scrollbar discreta su desktop */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.55);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-brand-500/20 selection:text-brand-600 dark:selection:text-brand-300">
+  <!-- Contenitore Notifiche Toast -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0" aria-live="polite"></div>
+
+  <!-- Intestazione Principale & Navigazione 4 Pagine -->
+  <header class="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 space-y-3">
+      <!-- Riga Superiore: Titolo, Stato Auto-Save JSON e Tema -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            data-page-link="ricerca"
+            class="w-10 h-10 rounded-xl bg-brand-600 hover:bg-brand-700 text-white flex items-center justify-center shadow-sm shrink-0 transition"
+            title="Vai a Ricerca"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">
+              Archivio Tecnico & Anagrafico
+            </h1>
+            <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+              CNO · SPLITTER · PERMUTA · NOME · COGNOME · PAESE
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-2.5 ml-auto">
+          <!-- Indicatore Stato Salvataggio Automatico JSON -->
+          <button
+            id="btn-header-sync-info"
+            type="button"
+            data-page-link="backup"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700 transition"
+            title="Vai alla pagina Backup e Auto-Save JSON"
+          >
+            <span id="header-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span id="header-sync-text" class="truncate max-w-[165px] sm:max-w-[230px]">JSON Auto-Save Attivo</span>
+          </button>
+
+          <!-- Toggle Tema Chiaro/Scuro -->
+          <button
+            id="btn-theme-toggle"
+            type="button"
+            class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
+            title="Cambia tema chiaro/scuro"
+            aria-label="Cambia tema chiaro/scuro"
+          >
+            <svg id="icon-sun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <svg id="icon-moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Barra 4 Pagine Dedicate: Ricerca, Aggiungi, Archivio, Backup -->
+      <nav aria-label="Navigazione pagine principali" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button
+          id="nav-btn-ricerca"
+          type="button"
+          data-page-link="ricerca"
+          class="nav-page-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold border transition"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <span>Ricerca</span>
+        </button>
+
+        <button
+          id="nav-btn-aggiungi"
+          type="button"
+          data-page-link="aggiungi"
+          class="nav-page-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold border transition"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span id="nav-aggiungi-label">Aggiungi</span>
+        </button>
+
+        <button
+          id="nav-btn-archivio"
+          type="button"
+          data-page-link="archivio"
+          class="nav-page-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold border transition"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span>Archivio</span>
+          <span id="nav-archivio-count" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100">0</span>
+        </button>
+
+        <button
+          id="nav-btn-backup"
+          type="button"
+          data-page-link="backup"
+          class="nav-page-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold border transition"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+          </svg>
+          <span>Backup</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Corpo Principale delle 4 Pagine Dedicate -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- ==================== PAGINA 1: RICERCA BIDIREZIONALE (#ricerca) ==================== -->
+    <section id="page-ricerca" data-page="ricerca" class="app-page page-enter space-y-5">
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-1">
+              <span>Pagina Ricerca · #ricerca</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Ricerca Bidirezionale Istantanea</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Risali a <strong>Nome e Cognome</strong> da <strong>CNO, Splitter o Permuta</strong>, oppure risali ai <strong>dati tecnici e paese</strong> da <strong>Nome e Cognome</strong>.
+            </p>
+          </div>
+
+          <!-- Selettore Modalità Direzione -->
+          <div class="inline-flex flex-wrap rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200/70 dark:border-slate-700/70 self-start">
+            <button
+              id="mode-all"
+              type="button"
+              data-search-mode="all"
+              class="search-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition"
+            >
+              Bidirezionale
+            </button>
+            <button
+              id="mode-tech-to-person"
+              type="button"
+              data-search-mode="tech-to-person"
+              class="search-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition"
+            >
+              Tecnico → Persona
+            </button>
+            <button
+              id="mode-person-to-tech"
+              type="button"
+              data-search-mode="person-to-tech"
+              class="search-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition"
+            >
+              Persona → Tecnico
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra di Ricerca Libera Unificata -->
+        <div class="relative">
+          <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <input
+            id="search-global-input"
+            type="text"
+            placeholder="Cerca per CNO, SPLITTER, PERMUTA, NOME, COGNOME o PAESE..."
+            class="w-full pl-11 pr-24 py-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white dark:focus:bg-slate-900 transition"
+          />
+          <button
+            id="btn-clear-search"
+            type="button"
+            class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+          >
+            Pulisci
+          </button>
+        </div>
+
+        <!-- Filtri Specifici per Singolo Campo (6 Campi) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-1">
+          <div>
+            <label for="filter-cno" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">CNO</label>
+            <input id="filter-cno" type="text" placeholder="Es. CNO-104" class="field-filter w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="filter-splitter" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">SPLITTER</label>
+            <input id="filter-splitter" type="text" placeholder="Es. SPL-08" class="field-filter w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="filter-permuta" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">PERMUTA</label>
+            <input id="filter-permuta" type="text" placeholder="Es. PERM-312" class="field-filter w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="filter-nome" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">NOME</label>
+            <input id="filter-nome" type="text" placeholder="Es. Marco" class="field-filter w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="filter-cognome" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">COGNOME</label>
+            <input id="filter-cognome" type="text" placeholder="Es. Rossi" class="field-filter w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="filter-paese" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">PAESE</label>
+            <input id="filter-paese" type="text" placeholder="Es. Monza" class="field-filter w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <!-- Barra Riepilogo Risultati & Azioni Rapide -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+          <div id="search-results-summary" class="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300"></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="btn-reset-all-filters"
+              type="button"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            >
+              Azzera filtri
+            </button>
+            <button
+              type="button"
+              data-page-link="aggiungi"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white transition"
+            >
+              + Nuovo Record
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Risultati Ricerca -->
+      <div id="search-empty-state" class="hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
+        <p class="text-sm font-bold text-slate-700 dark:text-slate-200">Nessun record corrisponde ai criteri di ricerca</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Prova a modificare la modalità direzionale, azzerare i filtri oppure aggiungere un nuovo record.</p>
+        <div class="pt-1 flex justify-center gap-2">
+          <button id="btn-empty-reset-filters" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Azzera filtri
+          </button>
+          <button type="button" data-page-link="aggiungi" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white transition">
+            + Aggiungi record
+          </button>
+        </div>
+      </div>
+
+      <div id="search-results-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== PAGINA 2: AGGIUNGI / MODIFICA RECORD (#aggiungi) ==================== -->
+    <section id="page-aggiungi" data-page="aggiungi" class="app-page hidden page-enter space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Form Inserimento / Modifica -->
+        <div class="lg:col-span-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-1">
+                <span>Pagina Aggiungi · #aggiungi</span>
+              </div>
+              <h2 id="form-page-title" class="text-xl font-extrabold tracking-tight">Inserisci Nuovo Record</h2>
+              <p id="form-page-subtitle" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Compila i dati tecnici e anagrafici: il salvataggio in JSON è automatico immediato.
+              </p>
+            </div>
+            <button
+              id="btn-cancel-edit-page"
+              type="button"
+              class="hidden px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition"
+            >
+              Annulla modifica
+            </button>
+          </div>
+
+          <form id="record-page-form" class="space-y-4" novalidate>
+            <input type="hidden" id="page-record-id" />
+
+            <!-- Dati Tecnici -->
+            <div class="space-y-3">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-brand-600 dark:text-brand-400">
+                Dati Tecnici di Rete
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label for="page-field-cno" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    CNO <span class="text-rose-500">*</span>
+                  </label>
+                  <input id="page-field-cno" name="cno" type="text" required placeholder="Es. CNO-1042" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+                <div>
+                  <label for="page-field-splitter" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    SPLITTER <span class="text-rose-500">*</span>
+                  </label>
+                  <input id="page-field-splitter" name="splitter" type="text" required placeholder="Es. SPL-08-A" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+                <div>
+                  <label for="page-field-permuta" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    PERMUTA <span class="text-rose-500">*</span>
+                  </label>
+                  <input id="page-field-permuta" name="permuta" type="text" required placeholder="Es. PERM-312" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Dati Anagrafici & Località -->
+            <div class="space-y-3 pt-2">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Dati Anagrafici & Località
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label for="page-field-nome" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    NOME <span class="text-rose-500">*</span>
+                  </label>
+                  <input id="page-field-nome" name="nome" type="text" required placeholder="Es. Marco" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+                <div>
+                  <label for="page-field-cognome" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    COGNOME <span class="text-rose-500">*</span>
+                  </label>
+                  <input id="page-field-cognome" name="cognome" type="text" required placeholder="Es. Rossi" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+                <div>
+                  <label for="page-field-paese" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    PAESE <span class="text-rose-500">*</span>
+                  </label>
+                  <input id="page-field-paese" name="paese" type="text" required placeholder="Es. Monza" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Avviso Duplicati / Validazione -->
+            <div id="page-form-alert" class="hidden rounded-xl p-3.5 text-xs font-medium border"></div>
+
+            <!-- Opzione Post-Salvataggio -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input id="chk-go-search-after-save" type="checkbox" class="rounded text-brand-600 focus:ring-brand-500" />
+                <span>Passa automaticamente a Ricerca dopo il salvataggio</span>
+              </label>
+
+              <div class="flex flex-wrap items-center gap-2.5 ml-auto">
+                <button
+                  id="btn-reset-add-form"
+                  type="button"
+                  class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  Svuota campi
+                </button>
+                <button
+                  id="btn-submit-add-form"
+                  type="submit"
+                  class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition"
+                >
+                  Salva Record in Archivio
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Colonna Laterale: Ultimi Record Inseriti -->
+        <div class="lg:col-span-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-extrabold">Ultimi Record Salvati</h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Clicca per modificare o vai all'archivio completo</p>
+            </div>
+            <button
+              type="button"
+              data-page-link="archivio"
+              class="text-xs font-bold text-brand-600 dark:text-brand-400 hover:underline"
+            >
+              Vedi tutti →
+            </button>
+          </div>
+
+          <div id="recent-records-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGINA 3: ARCHIVIO COMPLETO (#archivio) ==================== -->
+    <section id="page-archivio" data-page="archivio" class="app-page hidden page-enter space-y-5">
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-1">
+              <span>Pagina Archivio · #archivio</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Archivio Completo</h2>
+            <p id="arch-count-label" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">0 record presenti</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Filtro locale Archivio -->
+            <input
+              id="arch-filter-input"
+              type="text"
+              placeholder="Filtra archivio..."
+              class="px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+
+            <!-- Ordinamento -->
+            <select
+              id="arch-sort-select"
+              aria-label="Ordina archivio"
+              class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            >
+              <option value="updated-desc">Più recenti</option>
+              <option value="cognome-asc">Cognome (A → Z)</option>
+              <option value="nome-asc">Nome (A → Z)</option>
+              <option value="paese-asc">Paese (A → Z)</option>
+              <option value="cno-asc">CNO (A → Z)</option>
+              <option value="splitter-asc">Splitter (A → Z)</option>
+              <option value="permuta-asc">Permuta (A → Z)</option>
+            </select>
+
+            <!-- Toggle Tabella / Schede -->
+            <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200/70 dark:border-slate-700/70">
+              <button
+                id="view-table-btn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition"
+              >
+                Tabella
+              </button>
+              <button
+                id="view-cards-btn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition"
+              >
+                Schede
+              </button>
+            </div>
+
+            <button
+              id="arch-btn-clear-all"
+              type="button"
+              class="px-3 py-2 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+            >
+              Svuota archivio
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stato Vuoto Archivio -->
+      <div id="arch-empty-state" class="hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-14 px-6 text-center space-y-3">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 mx-auto flex items-center justify-center text-slate-400">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+          </svg>
+        </div>
+        <h3 class="text-sm font-bold">Nessun record nell'archivio</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+          Aggiungi un nuovo record nella pagina Aggiungi, importa un file .JSON oppure carica i dati di esempio nella pagina Backup.
+        </p>
+        <div class="pt-1 flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            data-page-link="aggiungi"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white transition"
+          >
+            + Vai a Pagina Aggiungi
+          </button>
+          <button
+            type="button"
+            data-page-link="backup"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          >
+            Vai a Backup JSON
+          </button>
+        </div>
+      </div>
+
+      <!-- Vista Tabella -->
+      <div id="arch-table-container" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th class="py-3.5 px-4">Nome & Cognome</th>
+                <th class="py-3.5 px-3">Paese</th>
+                <th class="py-3.5 px-3">CNO</th>
+                <th class="py-3.5 px-3">Splitter</th>
+                <th class="py-3.5 px-3">Permuta</th>
+                <th class="py-3.5 px-4 text-right">Azioni</th>
+              </tr>
+            </thead>
+            <tbody id="arch-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Vista Schede -->
+      <div id="arch-cards-container" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== PAGINA 4: BACKUP (.JSON & QR CODE UNIVOCO) (#backup) ==================== -->
+    <section id="page-backup" data-page="backup" class="app-page hidden page-enter space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Sezione File JSON Locale & Auto-Salvataggio / Auto-Caricamento -->
+        <div class="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div>
+            <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-1">
+              <span>Pagina Backup · #backup</span>
+            </div>
+            <h2 class="text-xl font-extrabold tracking-tight">Archivio File JSON & Auto-Save</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Salva automaticamente in formato <strong>.JSON</strong> sul dispositivo e richiama i dati all'avvio.
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 p-4 space-y-2.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-slate-800 dark:text-slate-100">Auto-Salvataggio & Auto-Caricamento JSON</div>
+              <span id="backup-file-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-100 dark:bg-brand-950 text-brand-700 dark:text-brand-300">
+                Auto-Save JSON attivo
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/80 dark:border-slate-700/70">
+              <label for="toggle-auto-save" class="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <input id="toggle-auto-save" type="checkbox" checked class="rounded text-brand-600 focus:ring-brand-500" />
+                <span>Salvataggio automatico continuo ad ogni modifica</span>
+              </label>
+              <button
+                id="btn-reload-json-now"
+                type="button"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                Richiama JSON ora
+              </button>
+            </div>
+
+            <p id="backup-save-status" class="text-slate-600 dark:text-slate-300 font-medium">Auto-salvataggio JSON attivo sul dispositivo</p>
+            <p id="backup-autoload-source" class="text-[11px] text-brand-700 dark:text-brand-300 font-medium">Origine caricamento automatico: inizializzazione...</p>
+            <p id="backup-file-link-info" class="text-slate-500 dark:text-slate-400">
+              Ogni modifica viene salvata automaticamente in localStorage, IndexedDB e snapshot JSON; se il browser lo consente puoi anche collegare un file archivio-dati.json su disco.
+            </p>
+            <p id="backup-record-summary" class="text-slate-500 dark:text-slate-400 font-medium"></p>
+          </div>
+
+          <div class="space-y-2.5">
+            <button
+              id="btn-reconnect-file"
+              type="button"
+              class="hidden w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition flex items-center justify-center gap-2"
+            >
+              <span>Ricollega File JSON Salvato (Attiva Lettura/Scrittura)</span>
+            </button>
+
+            <button
+              id="btn-link-local-file"
+              type="button"
+              class="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+              </svg>
+              <span id="btn-link-local-file-label">Collega / Crea File JSON Auto-Salvataggio</span>
+            </button>
+
+            <button
+              id="btn-open-linked-file"
+              type="button"
+              class="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-brand-200 dark:border-brand-800/70 bg-brand-50/70 hover:bg-brand-100/70 dark:bg-brand-950/40 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-300 transition flex items-center justify-center gap-2"
+            >
+              <span>Collega File JSON Esistente sul Dispositivo</span>
+            </button>
+
+            <button
+              id="btn-export-json"
+              type="button"
+              class="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>Scarica File JSON (archivio-dati.json)</span>
+            </button>
+
+            <label
+              for="input-import-json"
+              class="w-full cursor-pointer py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 transition flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4 text-brand-600 dark:text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              <span>Carica File JSON (Aggiungi / Sostituisci)</span>
+            </label>
+            <input id="input-import-json" type="file" accept=".json,application/json,text/plain" class="hidden" />
+          </div>
+
+          <!-- Anteprima JSON -->
+          <div class="space-y-1.5 pt-1">
+            <div class="flex items-center justify-between">
+              <label for="json-preview-box" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Anteprima Archivio JSON
+              </label>
+              <button
+                id="btn-copy-json-preview"
+                type="button"
+                class="text-[11px] font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                Copia JSON
+              </button>
+            </div>
+            <textarea
+              id="json-preview-box"
+              rows="5"
+              readonly
+              class="w-full p-2.5 rounded-xl text-[11px] font-mono bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
+            <button
+              id="btn-load-demo"
+              type="button"
+              class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            >
+              + Inserisci Dati Esempio
+            </button>
+            <button
+              id="btn-backup-clear-all"
+              type="button"
+              class="py-2 px-3 rounded-xl text-xs font-semibold border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+            >
+              Svuota Archivio
+            </button>
+          </div>
+        </div>
+
+        <!-- Sezione QR Code Univoco (Invia & Ricevi) -->
+        <div id="backup-qr-section" class="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div>
+              <h3 class="text-base font-bold">Condivisione / Ricezione tramite QR Code Univoco</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Genera un QR Code univoco o scansiona/importa un archivio ricevuto</p>
+            </div>
+            <div class="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+              <button
+                id="tab-qr-send"
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-xs transition"
+              >
+                Invia QR
+              </button>
+              <button
+                id="tab-qr-receive"
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition"
+              >
+                Ricevi QR
+              </button>
+            </div>
+          </div>
+
+          <!-- Sotto-pannello Invia QR -->
+          <div id="panel-qr-send" class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200 dark:border-slate-700/70">
+              <div class="text-xs">
+                <span class="font-semibold">Perimetro QR:</span>
+                <select id="qr-scope-select" class="ml-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+                  <option value="all">Intero archivio completo</option>
+                  <option value="filtered">Risultati filtro pagina Ricerca</option>
+                </select>
+              </div>
+              <div id="qr-payload-stats" class="text-xs font-medium text-slate-500 dark:text-slate-400"></div>
+            </div>
+
+            <div id="qr-size-warning" class="hidden text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
+              Attenzione: i dati selezionati sono estesi per una matrice QR densa. Puoi copiare il <strong>Codice Univoco</strong> qui sotto oppure esportare il file <strong>.JSON</strong>.
+            </div>
+
+            <div class="flex flex-col items-center justify-center py-2">
+              <div id="qr-render-box" class="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center min-h-[228px] min-w-[228px]"></div>
+              <p id="qr-unique-id-label" class="mt-2.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 text-center break-all"></p>
+              <p id="qr-meta-label" class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 text-center"></p>
+              <div class="mt-3 flex flex-wrap justify-center gap-2">
+                <button
+                  id="btn-download-qr-png"
+                  type="button"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 transition"
+                >
+                  Scarica QR (.PNG)
+                </button>
+                <button
+                  id="btn-copy-qr-payload"
+                  type="button"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition"
+                >
+                  Copia Codice Univoco
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="qr-payload-output" class="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Codice Univoco Condivisibile (ARCQR1...)
+              </label>
+              <textarea
+                id="qr-payload-output"
+                rows="3"
+                readonly
+                class="w-full p-2.5 rounded-xl text-xs font-mono bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none"
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- Sotto-pannello Ricevi QR -->
+          <div id="panel-qr-receive" class="hidden space-y-4">
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 p-3.5 space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Modalità di importazione all'arrivo dei dati
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label class="cursor-pointer flex items-start gap-2.5 p-3 rounded-xl border border-brand-500/40 bg-white dark:bg-slate-900">
+                  <input type="radio" name="qr-import-mode" value="merge" checked class="mt-0.5 text-brand-600 focus:ring-brand-500" />
+                  <div>
+                    <div class="text-xs font-bold text-slate-900 dark:text-white">Aggiungi all'archivio</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">Unisci i nuovi record evitando duplicati esatti</div>
+                  </div>
+                </label>
+
+                <label class="cursor-pointer flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                  <input type="radio" name="qr-import-mode" value="replace" class="mt-0.5 text-rose-600 focus:ring-rose-500" />
+                  <div>
+                    <div class="text-xs font-bold text-rose-700 dark:text-rose-400">Sostituisci l'archivio</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">Sovrascrive completamente l'archivio attuale</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold">Scansione Fotocamera o Carica Immagine QR</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    id="btn-start-camera"
+                    type="button"
+                    class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+                  >
+                    Avvia Fotocamera
+                  </button>
+                  <button
+                    id="btn-stop-camera"
+                    type="button"
+                    class="hidden px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-600 hover:bg-slate-700 text-white transition"
+                  >
+                    Ferma
+                  </button>
+                  <label
+                    for="input-qr-image"
+                    class="cursor-pointer px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                  >
+                    Carica Foto QR
+                  </label>
+                  <input id="input-qr-image" type="file" accept="image/*" class="hidden" />
+                </div>
+              </div>
+
+              <div id="qr-reader-container" class="hidden rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950 p-3 space-y-2">
+                <video id="qr-camera-video" playsinline muted class="w-full max-h-64 rounded-lg bg-black object-cover"></video>
+                <p id="qr-camera-status" class="text-[11px] text-slate-300 text-center">Inquadra un QR Code generato dall'app...</p>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="qr-paste-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Oppure incolla qui il Codice Univoco (ARCQR1...) / JSON ricevuto
+              </label>
+              <textarea
+                id="qr-paste-input"
+                rows="3"
+                placeholder="Incolla qui il codice univoco generato dal QR Code oppure il contenuto JSON..."
+                class="w-full p-2.5 rounded-xl text-xs font-mono bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              ></textarea>
+            </div>
+
+            <button
+              id="btn-apply-qr-import"
+              type="button"
+              class="w-full py-2.5 px-4 rounded-xl text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition"
+            >
+              Applica Archivio Ricevuto
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modale Modifica Rapida Record (accessibile da Ricerca e Archivio) -->
+  <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto page-enter">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold">Modifica Record</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Aggiorna i campi e salva automaticamente in JSON</p>
+        </div>
+        <button id="btn-close-edit-modal" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500" aria-label="Chiudi modale modifica">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="edit-record-form" class="space-y-3.5" novalidate>
+        <input type="hidden" id="edit-record-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="edit-field-cno" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">CNO *</label>
+            <input id="edit-field-cno" type="text" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="edit-field-splitter" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">SPLITTER *</label>
+            <input id="edit-field-splitter" type="text" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="edit-field-permuta" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">PERMUTA *</label>
+            <input id="edit-field-permuta" type="text" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="edit-field-nome" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">NOME *</label>
+            <input id="edit-field-nome" type="text" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="edit-field-cognome" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">COGNOME *</label>
+            <input id="edit-field-cognome" type="text" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="edit-field-paese" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">PAESE *</label>
+            <input id="edit-field-paese" type="text" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <div id="edit-form-error" class="hidden text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl p-2.5"></div>
+
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button id="btn-cancel-edit-modal" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Annulla
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white transition">
+            Salva Modifiche
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modale Conferma Azione (no window.confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 page-enter">
+      <div>
+        <h3 id="confirm-title" class="text-base font-bold">Conferma operazione</h3>
+        <p id="confirm-message" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1"></p>
+      </div>
+      <div class="flex justify-end gap-2.5">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Annulla
+        </button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white transition">
+          Conferma
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale Scelta Aggiungi / Sostituisci per Importazione File JSON -->
+  <div id="json-mode-modal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 page-enter">
+      <div>
+        <h3 class="text-base font-bold">Importa Archivio JSON</h3>
+        <p id="json-mode-summary" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1"></p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="json-btn-merge" type="button" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white transition">
+          Aggiungi all'archivio
+        </button>
+        <button id="json-btn-replace" type="button" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition">
+          Sostituisci l'archivio
+        </button>
+        <button id="json-btn-cancel" type="button" class="py-2.5 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Annulla
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /**
+       * Archivio Tecnico & Anagrafico — Single-File App Autonoma (JSON + QR Univoco + 4 Pagine)
+       * Campi obbligatori: CNO, SPLITTER, PERMUTA, NOME, COGNOME, PAESE
+       */
+
+      const STORAGE_KEY = 'archivio_cno_splitter_permuta_json_v2';
+      const JSON_SNAPSHOT_KEY = 'archivio_json_snapshot_v2';
+      const AUTOSAVE_PREF_KEY = 'archivio_autosave_json_enabled_v2';
+      const THEME_KEY = 'archivio_theme_pref_v2';
+      const IDB_NAME = 'ArchivioTecnicoAnagraficoJSON_DB';
+      const IDB_STORE = 'archivio_store';
+      const IDB_DATA_KEY = 'records_json_payload';
+      const IDB_FILE_HANDLE_KEY = 'linked_json_file_handle';
+      const AUTO_JSON_URLS = ['./archivio-dati.json', './archivio.json'];
+      const QR_PREFIX = 'ARCQR1:';
+      const VALID_PAGES = ['ricerca', 'aggiungi', 'archivio', 'backup'];
+
+      const DEMO_RECORDS = [
+        {
+          id: 'demo-1',
+          cno: 'CNO-1042',
+          splitter: 'SPL-08-A',
+          permuta: 'PERM-312',
+          nome: 'Marco',
+          cognome: 'Rossi',
+          paese: 'Monza',
+          updatedAt: Date.now() - 3600000 * 5
+        },
+        {
+          id: 'demo-2',
+          cno: 'CNO-1088',
+          splitter: 'SPL-12-B',
+          permuta: 'PERM-509',
+          nome: 'Giulia',
+          cognome: 'Bianchi',
+          paese: 'Desio',
+          updatedAt: Date.now() - 3600000 * 3
+        },
+        {
+          id: 'demo-3',
+          cno: 'CNO-2015',
+          splitter: 'SPL-03-C',
+          permuta: 'PERM-118',
+          nome: 'Luca',
+          cognome: 'Ferrari',
+          paese: 'Seregno',
+          updatedAt: Date.now() - 3600000 * 1
+        }
+      ];
+
+      // Stato applicativo
+      let archive = [];
+      let currentPage = 'ricerca';
+      let searchMode = 'all'; // 'all' | 'tech-to-person' | 'person-to-tech'
+      let archiveViewMode = 'table'; // 'table' | 'cards'
+      let highlightedRecordId = null;
+      let pendingJsonRecords = null;
+      let linkedFileHandle = null;
+      let lastSaveTimestamp = null;
+      let autoSaveEnabled = true;
+      let autoLoadSourceLabel = 'Memoria locale';
+      let needsFilePermissionPrompt = false;
+      let confirmResolver = null;
+      let cameraStream = null;
+      let cameraScanTimer = null;
+      let barcodeDetector = null;
+      let lastGeneratedQrPayload = '';
+
+      // Cache riferimenti DOM
+      const dom = {};
+
+      function cacheDomElements() {
+        const ids = [
+          'toast-container', 'btn-header-sync-info', 'header-sync-dot', 'header-sync-text',
+          'btn-theme-toggle', 'icon-sun', 'icon-moon',
+          'nav-btn-ricerca', 'nav-btn-aggiungi', 'nav-btn-archivio', 'nav-btn-backup',
+          'nav-aggiungi-label', 'nav-archivio-count',
+          'mode-all', 'mode-tech-to-person', 'mode-person-to-tech',
+          'search-global-input', 'btn-clear-search',
+          'filter-cno', 'filter-splitter', 'filter-permuta', 'filter-nome', 'filter-cognome', 'filter-paese',
+          'search-results-summary', 'btn-reset-all-filters', 'search-empty-state', 'btn-empty-reset-filters',
+          'search-results-grid',
+          'form-page-title', 'form-page-subtitle', 'btn-cancel-edit-page', 'record-page-form',
+          'page-record-id', 'page-field-cno', 'page-field-splitter', 'page-field-permuta',
+          'page-field-nome', 'page-field-cognome', 'page-field-paese',
+          'page-form-alert', 'chk-go-search-after-save', 'btn-reset-add-form', 'btn-submit-add-form',
+          'recent-records-list',
+          'arch-count-label', 'arch-filter-input', 'arch-sort-select',
+          'view-table-btn', 'view-cards-btn', 'arch-btn-clear-all',
+          'arch-empty-state', 'arch-table-container', 'arch-tbody', 'arch-cards-container',
+          'backup-file-badge', 'toggle-auto-save', 'btn-reload-json-now',
+          'backup-save-status', 'backup-autoload-source', 'backup-file-link-info', 'backup-record-summary',
+          'btn-reconnect-file', 'btn-link-local-file', 'btn-link-local-file-label', 'btn-open-linked-file',
+          'btn-export-json', 'input-import-json', 'json-preview-box', 'btn-copy-json-preview',
+          'btn-load-demo', 'btn-backup-clear-all',
+          'tab-qr-send', 'tab-qr-receive', 'panel-qr-send', 'panel-qr-receive',
+          'qr-scope-select', 'qr-payload-stats', 'qr-size-warning',
+          'qr-render-box', 'qr-unique-id-label', 'qr-meta-label',
+          'btn-download-qr-png', 'qr-payload-output', 'btn-copy-qr-payload',
+          'btn-start-camera', 'btn-stop-camera', 'input-qr-image',
+          'qr-reader-container', 'qr-camera-video', 'qr-camera-status',
+          'qr-paste-input', 'btn-apply-qr-import',
+          'edit-modal', 'btn-close-edit-modal', 'edit-record-form', 'edit-record-id',
+          'edit-field-cno', 'edit-field-splitter', 'edit-field-permuta',
+          'edit-field-nome', 'edit-field-cognome', 'edit-field-paese',
+          'edit-form-error', 'btn-cancel-edit-modal',
+          'confirm-modal', 'confirm-title', 'confirm-message', 'confirm-ok-btn', 'confirm-cancel-btn',
+          'json-mode-modal', 'json-mode-summary', 'json-btn-merge', 'json-btn-replace', 'json-btn-cancel'
+        ];
+
+        ids.forEach((id) => {
+          dom[id] = document.getElementById(id);
+        });
+      }
+
+      // ==================== UTILITY & NOTIFICHE ====================
+
+      function generateId() {
+        return 'rec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      }
+
+      function normalizeStr(val) {
+        return String(val ?? '').trim().toLowerCase();
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(message, type = 'info') {
+        try {
+          if (!dom['toast-container']) return;
+          const styles = {
+            success: 'bg-emerald-950/95 text-emerald-100 border-emerald-700',
+            error: 'bg-rose-950/95 text-rose-100 border-rose-700',
+            warning: 'bg-amber-950/95 text-amber-100 border-amber-700',
+            info: 'bg-slate-900/95 text-slate-100 border-slate-700'
+          };
+          const dots = {
+            success: 'bg-emerald-400',
+            error: 'bg-rose-400',
+            warning: 'bg-amber-400',
+            info: 'bg-brand-400'
+          };
+
+          const el = document.createElement('div');
+          el.className = `pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium shadow-xl page-enter ${styles[type] || styles.info}`;
+          el.innerHTML = `
+            <span class="w-2 h-2 mt-1.5 rounded-full shrink-0 ${dots[type] || dots.info}"></span>
+            <span class="flex-1 leading-snug">${escapeHtml(message)}</span>
+          `;
+
+          dom['toast-container'].appendChild(el);
+          setTimeout(() => {
+            el.style.opacity = '0';
+            el.style.transform = 'translateY(-4px)';
+            el.style.transition = 'all 0.2s ease';
+            setTimeout(() => el.remove(), 220);
+          }, 3400);
+        } catch (_) {
+          // Ignora eventuali errori toast
+        }
+      }
+
+      async function copyToClipboard(text, label = 'Testo') {
+        const value = String(text ?? '');
+        if (!value) {
+          showToast('Nessun contenuto da copiare', 'warning');
+          return;
+        }
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(value);
+            showToast(`${label} copiato negli appunti`, 'success');
+            return;
+          }
+        } catch (_) {
+          // Fallback execCommand
+        }
+
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = value;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          showToast(`${label} copiato negli appunti`, 'success');
+        } catch (_) {
+          showToast('Impossibile copiare automaticamente', 'warning');
+        }
+      }
+
+      function openConfirmDialog({ title, message, okText = 'Conferma' }) {
+        return new Promise((resolve) => {
+          confirmResolver = resolve;
+          dom['confirm-title'].textContent = title || 'Conferma operazione';
+          dom['confirm-message'].textContent = message || 'Vuoi procedere?';
+          dom['confirm-ok-btn'].textContent = okText;
+          dom['confirm-modal'].classList.remove('hidden');
+          dom['confirm-modal'].classList.add('flex');
+        });
+      }
+
+      function closeConfirmDialog(result) {
+        dom['confirm-modal'].classList.add('hidden');
+        dom['confirm-modal'].classList.remove('flex');
+        if (typeof confirmResolver === 'function') {
+          const fn = confirmResolver;
+          confirmResolver = null;
+          fn(Boolean(result));
+        }
+      }
+
+      // ==================== TEMA CHIARO / SCURO ====================
+
+      function initTheme() {
+        try {
+          const saved = localStorage.getItem(THEME_KEY);
+          const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const isDark = saved ? saved === 'dark' : prefersDark;
+          applyTheme(isDark);
+        } catch (_) {
+          applyTheme(true);
+        }
+      }
+
+      function applyTheme(isDark) {
+        document.documentElement.classList.toggle('dark', Boolean(isDark));
+        if (dom['icon-sun']) dom['icon-sun'].classList.toggle('hidden', !isDark);
+        if (dom['icon-moon']) dom['icon-moon'].classList.toggle('hidden', isDark);
+        try {
+          localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+        } catch (_) {}
+      }
+
+      // ==================== SANITIZZAZIONE & VALIDAZIONE RECORD ====================
+
+      function sanitizeRecord(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const rec = {
+          id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId(),
+          cno: String(raw.cno ?? '').trim(),
+          splitter: String(raw.splitter ?? '').trim(),
+          permuta: String(raw.permuta ?? '').trim(),
+          nome: String(raw.nome ?? '').trim(),
+          cognome: String(raw.cognome ?? '').trim(),
+          paese: String(raw.paese ?? '').trim(),
+          updatedAt: typeof raw.updatedAt === 'number' && !Number.isNaN(raw.updatedAt) ? raw.updatedAt : Date.now()
+        };
+
+        const hasAnyField = rec.cno || rec.splitter || rec.permuta || rec.nome || rec.cognome || rec.paese;
+        return hasAnyField ? rec : null;
+      }
+
+      function validateRecordFields(rec) {
+        const missing = [];
+        if (!rec.cno) missing.push('CNO');
+        if (!rec.splitter) missing.push('SPLITTER');
+        if (!rec.permuta) missing.push('PERMUTA');
+        if (!rec.nome) missing.push('NOME');
+        if (!rec.cognome) missing.push('COGNOME');
+        if (!rec.paese) missing.push('PAESE');
+        return missing;
+      }
+
+      function recordSignature(rec) {
+        return [
+          normalizeStr(rec.cno),
+          normalizeStr(rec.splitter),
+          normalizeStr(rec.permuta),
+          normalizeStr(rec.nome),
+          normalizeStr(rec.cognome),
+          normalizeStr(rec.paese)
+        ].join('||');
+      }
+
+      function findDuplicateRecord(candidate, excludeId = null) {
+        const sig = recordSignature(candidate);
+        return archive.find((item) => item.id !== excludeId && recordSignature(item) === sig) || null;
+      }
+
+      // ==================== INDEXEDDB SAFE WRAPPER ====================
+
+      function openArchiveDB() {
+        return new Promise((resolve) => {
+          try {
+            if (!('indexedDB' in window) || !indexedDB) {
+              resolve(null);
+              return;
+            }
+            const req = indexedDB.open(IDB_NAME, 1);
+            req.onupgradeneeded = (event) => {
+              const db = event.target.result;
+              if (!db.objectStoreNames.contains(IDB_STORE)) {
+                db.createObjectStore(IDB_STORE);
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function writeToIndexedDB(key, value) {
+        try {
+          const db = await openArchiveDB();
+          if (!db) return false;
+          return await new Promise((resolve) => {
+            try {
+              const tx = db.transaction(IDB_STORE, 'readwrite');
+              const store = tx.objectStore(IDB_STORE);
+              store.put(value, key);
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = () => resolve(false);
+              tx.onabort = () => resolve(false);
+            } catch (_) {
+              resolve(false);
+            }
+          });
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function readFromIndexedDB(key) {
+        try {
+          const db = await openArchiveDB();
+          if (!db) return null;
+          return await new Promise((resolve) => {
+            try {
+              const tx = db.transaction(IDB_STORE, 'readonly');
+              const store = tx.objectStore(IDB_STORE);
+              const req = store.get(key);
+              req.onsuccess = () => resolve(req.result ?? null);
+              req.onerror = () => resolve(null);
+            } catch (_) {
+              resolve(null);
+            }
+          });
+        } catch (_) {
+          return null;
+        }
+      }
+
+      // ==================== FORMATO JSON: SERIALIZZAZIONE, PARSING & AUTO-SAVE ====================
+
+      function buildArchiveJsonObject(records = archive) {
+        return {
+          format: 'ARCHIVIO_TECNICO_ANAGRAFICO_JSON_V1',
+          exportedAt: new Date().toISOString(),
+          count: records.length,
+          records: records.map((r) => ({
+            id: r.id,
+            cno: r.cno,
+            splitter: r.splitter,
+            permuta: r.permuta,
+            nome: r.nome,
+            cognome: r.cognome,
+            paese: r.paese,
+            updatedAt: r.updatedAt
+          }))
+        };
+      }
+
+      function serializeArchiveToJson(records = archive) {
+        return JSON.stringify(buildArchiveJsonObject(records), null, 2);
+      }
+
+      function parseRecordsFromJsonText(rawText) {
+        const text = String(rawText ?? '').trim();
+        if (!text) return [];
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+          return parsed.map(sanitizeRecord).filter(Boolean);
+        }
+        if (parsed && Array.isArray(parsed.records)) {
+          return parsed.records.map(sanitizeRecord).filter(Boolean);
+        }
+        throw new Error('Struttura JSON non riconosciuta');
+      }
+
+      function syncJsonSnapshotStorage() {
+        try {
+          localStorage.setItem(JSON_SNAPSHOT_KEY, serializeArchiveToJson(archive));
+        } catch (_) {}
+      }
+
+      function updateJsonPreviewBox() {
+        if (dom['json-preview-box']) {
+          dom['json-preview-box'].value = serializeArchiveToJson(archive);
+        }
+      }
+
+      function updateSyncIndicators({ status = 'saved', customNote = '' } = {}) {
+        const timeLabel = lastSaveTimestamp
+          ? lastSaveTimestamp.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          : '';
+        const fileName = linkedFileHandle?.name || '';
+
+        if (dom['toggle-auto-save']) {
+          dom['toggle-auto-save'].checked = autoSaveEnabled;
+        }
+
+        if (dom['btn-reconnect-file']) {
+          dom['btn-reconnect-file'].classList.toggle('hidden', !(fileName && needsFilePermissionPrompt));
+        }
+
+        if (dom['backup-autoload-source']) {
+          dom['backup-autoload-source'].textContent = `Origine caricamento JSON: ${autoLoadSourceLabel}`;
+        }
+
+        if (dom['header-sync-text'] && dom['header-sync-dot']) {
+          if (!autoSaveEnabled) {
+            dom['header-sync-dot'].className = 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
+            dom['header-sync-text'].textContent = 'Auto-Save JSON Pausa';
+          } else if (status === 'saving') {
+            dom['header-sync-dot'].className = 'w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0';
+            dom['header-sync-text'].textContent = 'Salvataggio JSON...';
+          } else if (needsFilePermissionPrompt && fileName) {
+            dom['header-sync-dot'].className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+            dom['header-sync-text'].textContent = `${fileName} (ricollega)`;
+          } else {
+            dom['header-sync-dot'].className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+            dom['header-sync-text'].textContent = fileName
+              ? `${fileName} · ${timeLabel}`
+              : (timeLabel ? `JSON Auto-Save ${timeLabel}` : 'JSON Auto-Save Attivo');
+          }
+        }
+
+        if (dom['backup-file-badge']) {
+          if (fileName) {
+            dom['backup-file-badge'].textContent = needsFilePermissionPrompt
+              ? `File JSON: ${fileName} (riattiva accesso)`
+              : `File JSON collegato: ${fileName}`;
+            dom['backup-file-badge'].className = needsFilePermissionPrompt
+              ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+              : 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300';
+          } else {
+            dom['backup-file-badge'].textContent = autoSaveEnabled ? 'Auto-Save JSON attivo' : 'Auto-Save in pausa';
+            dom['backup-file-badge'].className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-100 dark:bg-brand-950 text-brand-700 dark:text-brand-300';
+          }
+        }
+
+        if (dom['btn-link-local-file-label']) {
+          dom['btn-link-local-file-label'].textContent = fileName
+            ? `Cambia File JSON Collegato (${fileName})`
+            : 'Collega / Crea File JSON Auto-Salvataggio';
+        }
+
+        if (dom['backup-file-link-info']) {
+          if (fileName) {
+            dom['backup-file-link-info'].textContent = needsFilePermissionPrompt
+              ? `File "${fileName}" salvato in memoria: clicca "Ricollega File JSON Salvato" per leggere e scrivere direttamente su disco.`
+              : `Sincronizzazione JSON attiva su "${fileName}": auto-caricamento all'avvio e scrittura automatica ad ogni modifica.`;
+          } else {
+            dom['backup-file-link-info'].textContent = 'Ogni aggiunta, modifica o eliminazione viene salvata subito in localStorage, IndexedDB e snapshot JSON; puoi anche collegare o scaricare archivio-dati.json.';
+          }
+        }
+
+        if (customNote && dom['backup-save-status']) {
+          dom['backup-save-status'].textContent = customNote;
+        }
+      }
+
+      async function writeArchiveToLinkedFile(requestPermissionIfNeeded = false) {
+        if (!linkedFileHandle || typeof linkedFileHandle.createWritable !== 'function') return false;
+        try {
+          let perm = typeof linkedFileHandle.queryPermission === 'function'
+            ? await linkedFileHandle.queryPermission({ mode: 'readwrite' })
+            : 'granted';
+
+          if (perm !== 'granted' && requestPermissionIfNeeded && typeof linkedFileHandle.requestPermission === 'function') {
+            perm = await linkedFileHandle.requestPermission({ mode: 'readwrite' });
+          }
+
+          if (perm !== 'granted') {
+            needsFilePermissionPrompt = true;
+            updateSyncIndicators({ status: 'permission' });
+            return false;
+          }
+
+          needsFilePermissionPrompt = false;
+          const writable = await linkedFileHandle.createWritable();
+          await writable.write(serializeArchiveToJson(archive));
+          await writable.close();
+          return true;
+        } catch (_) {
+          needsFilePermissionPrompt = true;
+          updateSyncIndicators({ status: 'permission' });
+          return false;
+        }
+      }
+
+      async function readArchiveFromLinkedFile(requestPermissionIfNeeded = false) {
+        if (!linkedFileHandle || typeof linkedFileHandle.getFile !== 'function') return null;
+        try {
+          let perm = typeof linkedFileHandle.queryPermission === 'function'
+            ? await linkedFileHandle.queryPermission({ mode: 'readwrite' })
+            : 'granted';
+
+          if (perm !== 'granted' && requestPermissionIfNeeded && typeof linkedFileHandle.requestPermission === 'function') {
+            perm = await linkedFileHandle.requestPermission({ mode: 'readwrite' });
+          }
+
+          if (perm !== 'granted') {
+            needsFilePermissionPrompt = true;
+            return null;
+          }
+
+          needsFilePermissionPrompt = false;
+          const file = await linkedFileHandle.getFile();
+          const text = await file.text();
+          if (!text.trim()) return [];
+          return parseRecordsFromJsonText(text);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      async function tryAutoLoadExternalJson() {
+        for (const url of AUTO_JSON_URLS) {
+          try {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (!res.ok) continue;
+            const text = await res.text();
+            const records = parseRecordsFromJsonText(text);
+            if (records.length > 0) {
+              return { records, source: `File JSON locale (${url})` };
+            }
+          } catch (_) {
+            // Ambiente isolato / file non presente
+          }
+        }
+        return null;
+      }
+
+      async function saveArchiveToStorage(notifySaveTime = true, { forceWrite = false } = {}) {
+        syncJsonSnapshotStorage();
+        updateJsonPreviewBox();
+
+        if (!autoSaveEnabled && !forceWrite) {
+          updateSyncIndicators({
+            status: 'saved',
+            customNote: 'Salvataggio automatico JSON in pausa: usa "Scarica File JSON" o riattiva Auto-Save.'
+          });
+          return;
+        }
+
+        updateSyncIndicators({ status: 'saving' });
+
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
+        } catch (_) {
+          showToast('Spazio localStorage pieno: salvataggio su IndexedDB e snapshot JSON', 'warning');
+        }
+
+        await writeToIndexedDB(IDB_DATA_KEY, archive);
+        const fileSynced = await writeArchiveToLinkedFile(false);
+
+        lastSaveTimestamp = new Date();
+        const nowStr = lastSaveTimestamp.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+        if (notifySaveTime) {
+          const targetLabel = fileSynced && linkedFileHandle
+            ? `dispositivo + file JSON "${linkedFileHandle.name}"`
+            : 'dispositivo (localStorage + IndexedDB + JSON)';
+          updateSyncIndicators({
+            status: 'saved',
+            customNote: `Salvato automaticamente alle ${nowStr} su ${targetLabel}`
+          });
+        } else {
+          updateSyncIndicators({ status: 'saved' });
+        }
+      }
+
+      async function loadArchiveFromStorage({ manualTrigger = false } = {}) {
+        try {
+          autoSaveEnabled = localStorage.getItem(AUTOSAVE_PREF_KEY) !== 'false';
+        } catch (_) {
+          autoSaveEnabled = true;
+        }
+
+        const savedHandle = await readFromIndexedDB(IDB_FILE_HANDLE_KEY);
+        if (savedHandle && typeof savedHandle.name === 'string') {
+          linkedFileHandle = savedHandle;
+        }
+
+        // 1) File JSON collegato su disco
+        if (linkedFileHandle) {
+          const fileRecords = await readArchiveFromLinkedFile(manualTrigger);
+          if (Array.isArray(fileRecords)) {
+            archive = fileRecords;
+            autoLoadSourceLabel = `File JSON collegato "${linkedFileHandle.name}"`;
+            lastSaveTimestamp = new Date();
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
+            } catch (_) {}
+            await writeToIndexedDB(IDB_DATA_KEY, archive);
+            syncJsonSnapshotStorage();
+            updateJsonPreviewBox();
+            updateSyncIndicators({
+              status: 'saved',
+              customNote: `JSON caricato automaticamente da "${linkedFileHandle.name}" (${archive.length} record)`
+            });
+            if (manualTrigger) {
+              showToast(`Richiamati ${archive.length} record dal file JSON "${linkedFileHandle.name}"`, 'success');
+            }
+            return;
+          }
+        }
+
+        // 2) localStorage / snapshot JSON
+        let loadedFromLocal = null;
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw !== null) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              loadedFromLocal = parsed.map(sanitizeRecord).filter(Boolean);
+            }
+          }
+          if (!loadedFromLocal) {
+            const snapJson = localStorage.getItem(JSON_SNAPSHOT_KEY);
+            if (snapJson) {
+              const snapRecords = parseRecordsFromJsonText(snapJson);
+              if (Array.isArray(snapRecords) && snapRecords.length > 0) {
+                loadedFromLocal = snapRecords;
+              }
+            }
+          }
+        } catch (_) {}
+
+        if (Array.isArray(loadedFromLocal)) {
+          archive = loadedFromLocal;
+          autoLoadSourceLabel = linkedFileHandle
+            ? `Memoria locale (file JSON "${linkedFileHandle.name}" in attesa di riattivazione)`
+            : 'Archivio JSON locale (localStorage)';
+          lastSaveTimestamp = new Date();
+          await writeToIndexedDB(IDB_DATA_KEY, archive);
+          syncJsonSnapshotStorage();
+          updateJsonPreviewBox();
+          updateSyncIndicators({
+            status: needsFilePermissionPrompt ? 'permission' : 'saved',
+            customNote: `Archivio JSON caricato automaticamente (${archive.length} record)`
+          });
+          if (manualTrigger) {
+            showToast(`Archivio JSON locale richiamato (${archive.length} record)`, 'info');
+          }
+          return;
+        }
+
+        // 3) IndexedDB
+        const loadedFromIdb = await readFromIndexedDB(IDB_DATA_KEY);
+        if (Array.isArray(loadedFromIdb)) {
+          archive = loadedFromIdb.map(sanitizeRecord).filter(Boolean);
+          autoLoadSourceLabel = 'Archivio JSON locale (IndexedDB)';
+          lastSaveTimestamp = new Date();
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
+          } catch (_) {}
+          syncJsonSnapshotStorage();
+          updateJsonPreviewBox();
+          updateSyncIndicators({
+            status: 'saved',
+            customNote: `Archivio JSON caricato automaticamente da IndexedDB (${archive.length} record)`
+          });
+          if (manualTrigger) {
+            showToast(`Archivio JSON richiamato da IndexedDB (${archive.length} record)`, 'info');
+          }
+          return;
+        }
+
+        // 4) Eventuale file JSON locale nella cartella
+        const externalJson = await tryAutoLoadExternalJson();
+        if (externalJson) {
+          archive = externalJson.records;
+          autoLoadSourceLabel = externalJson.source;
+          await saveArchiveToStorage(true);
+          if (manualTrigger) {
+            showToast(`Caricati ${archive.length} record da ${externalJson.source}`, 'success');
+          }
+          return;
+        }
+
+        // 5) Primo avvio: archivio iniziale salvato automaticamente
+        archive = DEMO_RECORDS.map((d) => ({ ...d }));
+        autoLoadSourceLabel = 'Archivio JSON iniziale predefinito';
+        await saveArchiveToStorage(true);
+        if (manualTrigger) {
+          showToast(`Caricati ${archive.length} record iniziali`, 'info');
+        }
+      }
+
+      async function reconnectLinkedFileNow() {
+        if (!linkedFileHandle) {
+          await linkNewAutoSaveFile();
+          return;
+        }
+        const fileRecords = await readArchiveFromLinkedFile(true);
+        if (Array.isArray(fileRecords)) {
+          archive = fileRecords;
+          autoLoadSourceLabel = `File JSON collegato "${linkedFileHandle.name}"`;
+          lastSaveTimestamp = new Date();
+          await saveArchiveToStorage(true);
+          renderAllViews();
+          showToast(`File JSON "${linkedFileHandle.name}" ricollegato (${archive.length} record)`, 'success');
+        } else {
+          await writeArchiveToLinkedFile(true);
+          renderAllViews();
+        }
+      }
+
+      function isTopLevelFilePickerAllowed() {
+        try {
+          if (typeof window.showSaveFilePicker !== 'function') return false;
+          if (window.self !== window.top) {
+            // Molti iframe sandbox bloccano showSaveFilePicker per sicurezza
+            return false;
+          }
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function linkNewAutoSaveFile() {
+        if (!isTopLevelFilePickerAllowed()) {
+          exportArchiveJsonDownload();
+          showToast('Salvataggio automatico attivo in memoria/JSON; scaricato archivio-dati.json', 'info');
+          return;
+        }
+
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: 'archivio-dati.json',
+            types: [
+              {
+                description: 'Archivio JSON CNO, Splitter, Permuta',
+                accept: { 'application/json': ['.json'] }
+              }
+            ]
+          });
+
+          linkedFileHandle = handle;
+          needsFilePermissionPrompt = false;
+          autoLoadSourceLabel = `File JSON collegato "${handle.name}"`;
+          await writeToIndexedDB(IDB_FILE_HANDLE_KEY, handle);
+          const ok = await writeArchiveToLinkedFile(true);
+          lastSaveTimestamp = new Date();
+          updateSyncIndicators({
+            status: ok ? 'saved' : 'permission',
+            customNote: `File "${handle.name}" collegato per auto-salvataggio JSON`
+          });
+          showToast(`File "${handle.name}" collegato: ogni modifica verrà scritta automaticamente in JSON`, 'success');
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            exportArchiveJsonDownload();
+            showToast('Accesso diretto al file non consentito qui: scaricato archivio-dati.json', 'info');
+          }
+        }
+      }
+
+      async function linkExistingAutoSaveFile() {
+        if (typeof window.showOpenFilePicker !== 'function' || window.self !== window.top) {
+          if (dom['input-import-json']) dom['input-import-json'].click();
+          return;
+        }
+
+        try {
+          const [handle] = await window.showOpenFilePicker({
+            multiple: false,
+            types: [
+              {
+                description: 'Archivio JSON CNO, Splitter, Permuta',
+                accept: { 'application/json': ['.json'] }
+              }
+            ]
+          });
+          if (!handle) return;
+
+          const file = await handle.getFile();
+          const text = await file.text();
+          const validRecords = parseRecordsFromJsonText(text);
+
+          linkedFileHandle = handle;
+          needsFilePermissionPrompt = false;
+          autoLoadSourceLabel = `File JSON collegato "${handle.name}"`;
+          await writeToIndexedDB(IDB_FILE_HANDLE_KEY, handle);
+
+          const loadFromFile = await openConfirmDialog({
+            title: `File JSON "${handle.name}" collegato`,
+            message: `Trovati ${validRecords.length} record in "${handle.name}". Vuoi caricare i dati dal file sostituendo l'archivio attuale (Conferma) o mantenere quelli attuali e sincronizzarli sul file (Annulla)?`,
+            okText: 'Carica dati dal JSON'
+          });
+
+          if (loadFromFile) {
+            archive = validRecords.map((r) => ({ ...r, id: r.id || generateId(), updatedAt: Date.now() }));
+          }
+
+          await saveArchiveToStorage(true, { forceWrite: true });
+          renderAllViews();
+          showToast(`File JSON "${handle.name}" collegato e sincronizzato`, 'success');
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            showToast('Impossibile leggere il file JSON selezionato', 'error');
+          }
+        }
+      }
+
+      function exportArchiveJsonDownload() {
+        try {
+          const content = serializeArchiveToJson(archive);
+          const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'archivio-dati.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('File archivio-dati.json scaricato', 'success');
+        } catch (_) {
+          showToast('Errore durante il download del file JSON', 'error');
+        }
+      }
+
+      // ==================== NAVIGAZIONE 4 PAGINE DEDICATE ====================
+
+      function navigateToPage(pageName, { focusSearch = false, focusAdd = false } = {}) {
+        const target = VALID_PAGES.includes(pageName) ? pageName : 'ricerca';
+        currentPage = target;
+
+        if (window.location.hash !== `#${target}`) {
+          try {
+            history.replaceState(null, '', `#${target}`);
+          } catch (_) {
+            window.location.hash = target;
+          }
+        }
+
+        document.querySelectorAll('.app-page').forEach((sec) => {
+          const isTarget = sec.dataset.page === target;
+          sec.classList.toggle('hidden', !isTarget);
+          if (isTarget) {
+            sec.classList.remove('page-enter');
+            void sec.offsetWidth;
+            sec.classList.add('page-enter');
+          }
+        });
+
+        document.querySelectorAll('.nav-page-btn').forEach((btn) => {
+          const isActive = btn.dataset.pageLink === target;
+          btn.className = isActive
+            ? 'nav-page-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold border bg-brand-600 text-white border-brand-600 shadow-sm transition'
+            : 'nav-page-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold border bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+        });
+
+        if (target === 'ricerca' && focusSearch && dom['search-global-input']) {
+          setTimeout(() => dom['search-global-input'].focus(), 40);
+        } else if (target === 'aggiungi' && focusAdd && dom['page-field-cno']) {
+          setTimeout(() => dom['page-field-cno'].focus(), 40);
+        } else if (target === 'backup') {
+          renderQrSharePanel();
+        }
+
+        renderAllViews();
+      }
+
+      // ==================== RICERCA BIDIREZIONALE ====================
+
+      function matchesField(recordValue, filterValue) {
+        const f = normalizeStr(filterValue);
+        if (!f) return true;
+        return normalizeStr(recordValue).includes(f);
+      }
+
+      function getFilteredRecords() {
+        const globalQuery = normalizeStr(dom['search-global-input']?.value);
+        const fCno = dom['filter-cno']?.value || '';
+        const fSplitter = dom['filter-splitter']?.value || '';
+        const fPermuta = dom['filter-permuta']?.value || '';
+        const fNome = dom['filter-nome']?.value || '';
+        const fCognome = dom['filter-cognome']?.value || '';
+        const fPaese = dom['filter-paese']?.value || '';
+
+        return archive.filter((rec) => {
+          if (!matchesField(rec.cno, fCno)) return false;
+          if (!matchesField(rec.splitter, fSplitter)) return false;
+          if (!matchesField(rec.permuta, fPermuta)) return false;
+          if (!matchesField(rec.nome, fNome)) return false;
+          if (!matchesField(rec.cognome, fCognome)) return false;
+          if (!matchesField(rec.paese, fPaese)) return false;
+
+          if (!globalQuery) return true;
+
+          const techHaystack = [rec.cno, rec.splitter, rec.permuta].map(normalizeStr).join(' ');
+          const personHaystack = [rec.nome, rec.cognome, rec.paese].map(normalizeStr).join(' ');
+          const fullHaystack = `${techHaystack} ${personHaystack}`;
+
+          if (searchMode === 'tech-to-person') {
+            return techHaystack.includes(globalQuery) || fullHaystack.includes(globalQuery);
+          }
+          if (searchMode === 'person-to-tech') {
+            return personHaystack.includes(globalQuery) || fullHaystack.includes(globalQuery);
+          }
+          return fullHaystack.includes(globalQuery);
+        });
+      }
+
+      function updateSearchModeButtons() {
+        document.querySelectorAll('.search-mode-btn').forEach((btn) => {
+          const active = btn.dataset.searchMode === searchMode;
+          btn.className = active
+            ? 'search-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition'
+            : 'search-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+        });
+      }
+
+      function renderSearchPage() {
+        updateSearchModeButtons();
+        const results = getFilteredRecords();
+        const hasGlobal = Boolean(normalizeStr(dom['search-global-input']?.value));
+        const hasFieldFilter = [
+          dom['filter-cno']?.value,
+          dom['filter-splitter']?.value,
+          dom['filter-permuta']?.value,
+          dom['filter-nome']?.value,
+          dom['filter-cognome']?.value,
+          dom['filter-paese']?.value
+        ].some((v) => Boolean(normalizeStr(v)));
+
+        if (dom['btn-clear-search']) {
+          dom['btn-clear-search'].classList.toggle('hidden', !hasGlobal);
+        }
+
+        const modeLabels = {
+          all: 'Bidirezionale',
+          'tech-to-person': 'Tecnico → Persona',
+          'person-to-tech': 'Persona → Tecnico'
+        };
+
+        if (dom['search-results-summary']) {
+          dom['search-results-summary'].textContent =
+            `Trovati ${results.length} record su ${archive.length} · Modalità: ${modeLabels[searchMode]}`;
+        }
+
+        const isEmpty = results.length === 0;
+        dom['search-empty-state'].classList.toggle('hidden', !isEmpty);
+        dom['search-results-grid'].classList.toggle('hidden', isEmpty);
+
+        if (isEmpty) {
+          dom['search-results-grid'].innerHTML = '';
+          return;
+        }
+
+        dom['search-results-grid'].innerHTML = results.map((rec) => {
+          const fullName = `${rec.nome} ${rec.cognome}`.trim() || 'Senza nome';
+          const isHighlighted = highlightedRecordId === rec.id;
+          const summaryCopy = `NOME: ${rec.nome} | COGNOME: ${rec.cognome} | PAESE: ${rec.paese} | CNO: ${rec.cno} | SPLITTER: ${rec.splitter} | PERMUTA: ${rec.permuta}`;
+
+          return `
+            <article data-record-id="${escapeHtml(rec.id)}" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xs hover:border-brand-400/70 transition flex flex-col justify-between gap-4 ${isHighlighted ? 'record-highlight' : ''}">
+              <div class="space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 mb-1">
+                      Persona & Località
+                    </span>
+                    <h3 class="text-base font-extrabold text-slate-900 dark:text-white leading-snug">${escapeHtml(fullName)}</h3>
+                    <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">Paese: <span class="text-slate-700 dark:text-slate-200">${escapeHtml(rec.paese || '—')}</span></p>
+                  </div>
+                  <button
+                    type="button"
+                    data-copy-text="${escapeHtml(summaryCopy)}"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0"
+                    title="Copia tutti i dati del record"
+                  >
+                    Copia
+                  </button>
+                </div>
+
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 p-3 space-y-2">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
+                    Dati Tecnici
+                  </div>
+                  <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div>
+                      <div class="text-[10px] text-slate-400 font-semibold">CNO</div>
+                      <div class="font-mono font-bold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(rec.cno)}">${escapeHtml(rec.cno || '—')}</div>
+                    </div>
+                    <div>
+                      <div class="text-[10px] text-slate-400 font-semibold">SPLITTER</div>
+                      <div class="font-mono font-bold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(rec.splitter)}">${escapeHtml(rec.splitter || '—')}</div>
+                    </div>
+                    <div>
+                      <div class="text-[10px] text-slate-400 font-semibold">PERMUTA</div>
+                      <div class="font-mono font-bold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(rec.permuta)}">${escapeHtml(rec.permuta || '—')}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  data-edit-record="${escapeHtml(rec.id)}"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition"
+                >
+                  Modifica
+                </button>
+                <button
+                  type="button"
+                  data-delete-record="${escapeHtml(rec.id)}"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+                >
+                  Elimina
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function resetSearchFilters() {
+        if (dom['search-global-input']) dom['search-global-input'].value = '';
+        ['filter-cno', 'filter-splitter', 'filter-permuta', 'filter-nome', 'filter-cognome', 'filter-paese'].forEach((id) => {
+          if (dom[id]) dom[id].value = '';
+        });
+        renderSearchPage();
+        if (currentPage === 'backup') renderQrSharePanel();
+      }
+
+      // ==================== PAGINA AGGIUNGI / MODIFICA ====================
+
+      function clearAddForm() {
+        dom['page-record-id'].value = '';
+        dom['page-field-cno'].value = '';
+        dom['page-field-splitter'].value = '';
+        dom['page-field-permuta'].value = '';
+        dom['page-field-nome'].value = '';
+        dom['page-field-cognome'].value = '';
+        dom['page-field-paese'].value = '';
+        dom['form-page-title'].textContent = 'Inserisci Nuovo Record';
+        dom['form-page-subtitle'].textContent = 'Compila i dati tecnici e anagrafici: il salvataggio in JSON è automatico immediato.';
+        dom['btn-submit-add-form'].textContent = 'Salva Record in Archivio';
+        dom['btn-cancel-edit-page'].classList.add('hidden');
+        dom['nav-aggiungi-label'].textContent = 'Aggiungi';
+        hidePageFormAlert();
+      }
+
+      function showPageFormAlert(message, type = 'error') {
+        const el = dom['page-form-alert'];
+        if (!el) return;
+        const map = {
+          error: 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-900',
+          warning: 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-900',
+          success: 'text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900'
+        };
+        el.className = `rounded-xl p-3.5 text-xs font-semibold border ${map[type] || map.error}`;
+        el.textContent = message;
+        el.classList.remove('hidden');
+      }
+
+      function hidePageFormAlert() {
+        if (dom['page-form-alert']) {
+          dom['page-form-alert'].classList.add('hidden');
+          dom['page-form-alert'].textContent = '';
+        }
+      }
+
+      function loadRecordIntoAddPage(recordId) {
+        const rec = archive.find((item) => item.id === recordId);
+        if (!rec) {
+          showToast('Record non trovato', 'error');
+          return;
+        }
+        dom['page-record-id'].value = rec.id;
+        dom['page-field-cno'].value = rec.cno;
+        dom['page-field-splitter'].value = rec.splitter;
+        dom['page-field-permuta'].value = rec.permuta;
+        dom['page-field-nome'].value = rec.nome;
+        dom['page-field-cognome'].value = rec.cognome;
+        dom['page-field-paese'].value = rec.paese;
+        dom['form-page-title'].textContent = `Modifica Record: ${rec.nome} ${rec.cognome}`;
+        dom['form-page-subtitle'].textContent = 'Aggiorna i campi e conferma: la modifica verrà salvata automaticamente in JSON.';
+        dom['btn-submit-add-form'].textContent = 'Aggiorna Record';
+        dom['btn-cancel-edit-page'].classList.remove('hidden');
+        dom['nav-aggiungi-label'].textContent = 'Modifica';
+        hidePageFormAlert();
+        navigateToPage('aggiungi', { focusAdd: true });
+      }
+
+      function renderRecentRecordsSidebar() {
+        if (!dom['recent-records-list']) return;
+        const recent = [...archive]
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+          .slice(0, 5);
+
+        if (recent.length === 0) {
+          dom['recent-records-list'].innerHTML = `
+            <p class="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+              Nessun record salvato al momento.
+            </p>
+          `;
+          return;
+        }
+
+        dom['recent-records-list'].innerHTML = recent.map((rec) => `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                ${escapeHtml(rec.nome)} ${escapeHtml(rec.cognome)}
+              </div>
+              <button
+                type="button"
+                data-edit-record="${escapeHtml(rec.id)}"
+                class="text-[11px] font-bold text-brand-600 dark:text-brand-400 hover:underline shrink-0"
+              >
+                Modifica
+              </button>
+            </div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              ${escapeHtml(rec.paese)} · <span class="font-mono">${escapeHtml(rec.cno)}</span> / <span class="font-mono">${escapeHtml(rec.splitter)}</span> / <span class="font-mono">${escapeHtml(rec.permuta)}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      async function handleAddPageSubmit(e) {
+        e.preventDefault();
+        hidePageFormAlert();
+
+        const existingId = (dom['page-record-id'].value || '').trim();
+        const candidate = {
+          id: existingId || generateId(),
+          cno: dom['page-field-cno'].value.trim(),
+          splitter: dom['page-field-splitter'].value.trim(),
+          permuta: dom['page-field-permuta'].value.trim(),
+          nome: dom['page-field-nome'].value.trim(),
+          cognome: dom['page-field-cognome'].value.trim(),
+          paese: dom['page-field-paese'].value.trim(),
+          updatedAt: Date.now()
+        };
+
+        const missing = validateRecordFields(candidate);
+        if (missing.length > 0) {
+          showPageFormAlert(`Compila tutti i campi obbligatori: ${missing.join(', ')}.`, 'error');
+          return;
+        }
+
+        const duplicate = findDuplicateRecord(candidate, existingId || null);
+        if (duplicate) {
+          const proceed = await openConfirmDialog({
+            title: 'Possibile record duplicato',
+            message: `Esiste già un record identico per ${duplicate.nome} ${duplicate.cognome} (${duplicate.cno} / ${duplicate.splitter} / ${duplicate.permuta}). Vuoi salvarlo comunque?`,
+            okText: 'Salva comunque'
+          });
+          if (!proceed) return;
+        }
+
+        if (existingId) {
+          const idx = archive.findIndex((r) => r.id === existingId);
+          if (idx !== -1) {
+            archive[idx] = candidate;
+            highlightedRecordId = candidate.id;
+            await saveArchiveToStorage(true);
+            clearAddForm();
+            renderAllViews();
+            showToast(`Record di ${candidate.nome} ${candidate.cognome} aggiornato e salvato in JSON`, 'success');
+          } else {
+            archive.unshift(candidate);
+            highlightedRecordId = candidate.id;
+            await saveArchiveToStorage(true);
+            clearAddForm();
+            renderAllViews();
+            showToast('Record salvato in JSON', 'success');
+          }
+        } else {
+          archive.unshift(candidate);
+          highlightedRecordId = candidate.id;
+          await saveArchiveToStorage(true);
+          clearAddForm();
+          renderAllViews();
+          showToast(`Aggiunto ${candidate.nome} ${candidate.cognome} e salvato in JSON`, 'success');
+        }
+
+        if (dom['chk-go-search-after-save']?.checked) {
+          navigateToPage('ricerca');
+        }
+      }
+
+      // ==================== MODALE MODIFICA RAPIDA ====================
+
+      function openEditModal(recordId) {
+        const rec = archive.find((r) => r.id === recordId);
+        if (!rec) {
+          showToast('Record non trovato', 'error');
+          return;
+        }
+        dom['edit-record-id'].value = rec.id;
+        dom['edit-field-cno'].value = rec.cno;
+        dom['edit-field-splitter'].value = rec.splitter;
+        dom['edit-field-permuta'].value = rec.permuta;
+        dom['edit-field-nome'].value = rec.nome;
+        dom['edit-field-cognome'].value = rec.cognome;
+        dom['edit-field-paese'].value = rec.paese;
+        dom['edit-form-error'].classList.add('hidden');
+        dom['edit-form-error'].textContent = '';
+
+        dom['edit-modal'].classList.remove('hidden');
+        dom['edit-modal'].classList.add('flex');
+        setTimeout(() => dom['edit-field-cno'].focus(), 30);
+      }
+
+      function closeEditModal() {
+        dom['edit-modal'].classList.add('hidden');
+        dom['edit-modal'].classList.remove('flex');
+      }
+
+      async function handleEditModalSubmit(e) {
+        e.preventDefault();
+        const id = dom['edit-record-id'].value.trim();
+        const updated = {
+          id,
+          cno: dom['edit-field-cno'].value.trim(),
+          splitter: dom['edit-field-splitter'].value.trim(),
+          permuta: dom['edit-field-permuta'].value.trim(),
+          nome: dom['edit-field-nome'].value.trim(),
+          cognome: dom['edit-field-cognome'].value.trim(),
+          paese: dom['edit-field-paese'].value.trim(),
+          updatedAt: Date.now()
+        };
+
+        const missing = validateRecordFields(updated);
+        if (missing.length > 0) {
+          dom['edit-form-error'].textContent = `Campi obbligatori mancanti: ${missing.join(', ')}.`;
+          dom['edit-form-error'].classList.remove('hidden');
+          return;
+        }
+
+        const idx = archive.findIndex((r) => r.id === id);
+        if (idx === -1) {
+          showToast('Impossibile aggiornare: record non trovato', 'error');
+          closeEditModal();
+          return;
+        }
+
+        archive[idx] = updated;
+        highlightedRecordId = updated.id;
+        closeEditModal();
+        await saveArchiveToStorage(true);
+        renderAllViews();
+        showToast(`Modifiche salvate in JSON per ${updated.nome} ${updated.cognome}`, 'success');
+      }
+
+      // ==================== ELIMINAZIONE & SVUOTAMENTO ====================
+
+      async function deleteRecordById(recordId) {
+        const rec = archive.find((r) => r.id === recordId);
+        if (!rec) return;
+
+        const ok = await openConfirmDialog({
+          title: 'Elimina record',
+          message: `Vuoi eliminare definitivamente il record di ${rec.nome} ${rec.cognome} (${rec.cno} / ${rec.splitter} / ${rec.permuta})?`,
+          okText: 'Elimina'
+        });
+        if (!ok) return;
+
+        archive = archive.filter((r) => r.id !== recordId);
+        if (highlightedRecordId === recordId) highlightedRecordId = null;
+        await saveArchiveToStorage(true);
+        renderAllViews();
+        showToast(`Record di ${rec.nome} ${rec.cognome} eliminato e salvato in JSON`, 'info');
+      }
+
+      async function handleClearArchiveWithDoubleConfirm() {
+        if (archive.length === 0) {
+          showToast("L'archivio è già vuoto", 'info');
+          return;
+        }
+
+        const step1 = await openConfirmDialog({
+          title: 'Svuota archivio (Passaggio 1 di 2)',
+          message: `Stai per rimuovere tutti i ${archive.length} record dall'archivio. Vuoi continuare?`,
+          okText: 'Continua'
+        });
+        if (!step1) return;
+
+        const step2 = await openConfirmDialog({
+          title: 'Conferma definitiva (Passaggio 2 di 2)',
+          message: 'Confermi la cancellazione completa dell\'archivio? Il salvataggio JSON verrà aggiornato subito.',
+          okText: 'Svuota definitivamente'
+        });
+        if (!step2) return;
+
+        archive = [];
+        highlightedRecordId = null;
+        await saveArchiveToStorage(true);
+        renderAllViews();
+        showToast('Archivio svuotato e salvato in JSON', 'info');
+      }
+
+      // ==================== PAGINA ARCHIVIO COMPLETO ====================
+
+      function getSortedArchiveRecords() {
+        const q = normalizeStr(dom['arch-filter-input']?.value);
+        const sortBy = dom['arch-sort-select']?.value || 'updated-desc';
+
+        const list = archive.filter((rec) => {
+          if (!q) return true;
+          return [rec.cno, rec.splitter, rec.permuta, rec.nome, rec.cognome, rec.paese]
+            .map(normalizeStr)
+            .join(' ')
+            .includes(q);
+        });
+
+        const compareText = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'it', { sensitivity: 'base' });
+
+        list.sort((a, b) => {
+          switch (sortBy) {
+            case 'cognome-asc':
+              return compareText(a.cognome, b.cognome) || compareText(a.nome, b.nome);
+            case 'nome-asc':
+              return compareText(a.nome, b.nome) || compareText(a.cognome, b.cognome);
+            case 'paese-asc':
+              return compareText(a.paese, b.paese) || compareText(a.cognome, b.cognome);
+            case 'cno-asc':
+              return compareText(a.cno, b.cno);
+            case 'splitter-asc':
+              return compareText(a.splitter, b.splitter);
+            case 'permuta-asc':
+              return compareText(a.permuta, b.permuta);
+            case 'updated-desc':
+            default:
+              return (b.updatedAt || 0) - (a.updatedAt || 0);
+          }
+        });
+
+        return list;
+      }
+
+      function updateArchiveViewButtons() {
+        const isTable = archiveViewMode === 'table';
+        dom['view-table-btn'].className = isTable
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition';
+        dom['view-cards-btn'].className = !isTable
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition';
+      }
+
+      function renderArchivePage() {
+        updateArchiveViewButtons();
+        const records = getSortedArchiveRecords();
+
+        if (dom['arch-count-label']) {
+          dom['arch-count-label'].textContent = `${records.length} record visualizzati su ${archive.length} totali`;
+        }
+
+        const empty = records.length === 0;
+        dom['arch-empty-state'].classList.toggle('hidden', !empty);
+        dom['arch-table-container'].classList.toggle('hidden', empty || archiveViewMode !== 'table');
+        dom['arch-cards-container'].classList.toggle('hidden', empty || archiveViewMode !== 'cards');
+
+        if (empty) {
+          dom['arch-tbody'].innerHTML = '';
+          dom['arch-cards-container'].innerHTML = '';
+          return;
+        }
+
+        if (archiveViewMode === 'table') {
+          dom['arch-tbody'].innerHTML = records.map((rec) => {
+            const hl = highlightedRecordId === rec.id ? 'record-highlight bg-brand-50/50 dark:bg-brand-950/30' : '';
+            return `
+              <tr data-record-id="${escapeHtml(rec.id)}" class="hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition ${hl}">
+                <td class="py-3 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(rec.nome)} ${escapeHtml(rec.cognome)}</td>
+                <td class="py-3 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">${escapeHtml(rec.paese || '—')}</td>
+                <td class="py-3 px-3 font-mono text-xs font-bold text-brand-700 dark:text-brand-300 whitespace-nowrap">${escapeHtml(rec.cno || '—')}</td>
+                <td class="py-3 px-3 font-mono text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap">${escapeHtml(rec.splitter || '—')}</td>
+                <td class="py-3 px-3 font-mono text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap">${escapeHtml(rec.permuta || '—')}</td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-edit-record="${escapeHtml(rec.id)}"
+                      class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition"
+                    >
+                      Modifica
+                    </button>
+                    <button
+                      type="button"
+                      data-delete-record="${escapeHtml(rec.id)}"
+                      class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+                    >
+                      Elimina
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        } else {
+          dom['arch-cards-container'].innerHTML = records.map((rec) => {
+            const hl = highlightedRecordId === rec.id ? 'record-highlight' : '';
+            return `
+              <article data-record-id="${escapeHtml(rec.id)}" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-xs flex flex-col justify-between gap-3 ${hl}">
+                <div class="space-y-2">
+                  <div class="font-extrabold text-sm text-slate-900 dark:text-white">${escapeHtml(rec.nome)} ${escapeHtml(rec.cognome)}</div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400">Paese: <span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(rec.paese || '—')}</span></div>
+                  <div class="grid grid-cols-3 gap-2 pt-1 text-xs">
+                    <div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/70">
+                      <div class="text-[10px] text-slate-400">CNO</div>
+                      <div class="font-mono font-bold truncate">${escapeHtml(rec.cno || '—')}</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/70">
+                      <div class="text-[10px] text-slate-400">SPLITTER</div>
+                      <div class="font-mono font-bold truncate">${escapeHtml(rec.splitter || '—')}</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/70">
+                      <div class="text-[10px] text-slate-400">PERMUTA</div>
+                      <div class="font-mono font-bold truncate">${escapeHtml(rec.permuta || '—')}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button type="button" data-edit-record="${escapeHtml(rec.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">Modifica</button>
+                  <button type="button" data-delete-record="${escapeHtml(rec.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">Elimina</button>
+                </div>
+              </article>
+            `;
+          }).join('');
+        }
+      }
+
+      // ==================== IMPORTAZIONE JSON (AGGIUNGI / SOSTITUISCI) ====================
+
+      async function applyRecordsImport(incomingRecords, mode = 'merge') {
+        const cleaned = (Array.isArray(incomingRecords) ? incomingRecords : [])
+          .map(sanitizeRecord)
+          .filter(Boolean);
+
+        if (mode === 'replace') {
+          archive = cleaned.map((r) => ({ ...r, id: r.id || generateId(), updatedAt: Date.now() }));
+          await saveArchiveToStorage(true);
+          renderAllViews();
+          return archive.length;
+        }
+
+        const existingSignatures = new Set(archive.map(recordSignature));
+        let addedCount = 0;
+
+        for (const rec of cleaned) {
+          const sig = recordSignature(rec);
+          if (!existingSignatures.has(sig)) {
+            existingSignatures.add(sig);
+            archive.push({
+              ...rec,
+              id: generateId(),
+              updatedAt: Date.now()
+            });
+            addedCount++;
+          }
+        }
+
+        if (addedCount > 0) {
+          await saveArchiveToStorage(true);
+          renderAllViews();
+        }
+        return addedCount;
+      }
+
+      function openJsonImportModeModal(records, sourceLabel = 'file JSON') {
+        pendingJsonRecords = records;
+        dom['json-mode-summary'].textContent =
+          `Trovati ${records.length} record da ${sourceLabel}. Scegli se aggiungerli all'archivio attuale o sostituirlo.`;
+        dom['json-mode-modal'].classList.remove('hidden');
+        dom['json-mode-modal'].classList.add('flex');
+      }
+
+      function closeJsonImportModeModal() {
+        pendingJsonRecords = null;
+        dom['json-mode-modal'].classList.add('hidden');
+        dom['json-mode-modal'].classList.remove('flex');
+      }
+
+      // ==================== GENERATORE QR CODE PURO IN JAVASCRIPT + CANVAS ====================
+
+      /**
+       * Generatore QR Code Versione 1..10 (ECC livello L) in JS puro con rendering su <canvas>
+       * Garanzia 100% offline/sandbox senza dipendenze esterne.
+       */
+      const PureQR = (function () {
+        const EXP = new Uint8Array(256);
+        const LOG = new Uint8Array(256);
+        let x = 1;
+        for (let i = 0; i < 255; i++) {
+          EXP[i] = x;
+          LOG[x] = i;
+          x <<= 1;
+          if (x & 0x100) x ^= 0x11d;
+        }
+        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+
+        function gfMul(a, b) {
+          if (a === 0 || b === 0) return 0;
+          return EXP[(LOG[a] + LOG[b]) % 255];
+        }
+
+        function rsGeneratorPoly(ecLen) {
+          let poly = [1];
+          for (let i = 0; i < ecLen; i++) {
+            const next = new Array(poly.length + 1).fill(0);
+            for (let j = 0; j < poly.length; j++) {
+              next[j] ^= poly[j];
+              next[j + 1] ^= gfMul(poly[j], EXP[i]);
+            }
+            poly = next;
+          }
+          return poly;
+        }
+
+        function rsComputeEC(data, ecLen) {
+          const gen = rsGeneratorPoly(ecLen);
+          const msg = data.concat(new Array(ecLen).fill(0));
+          for (let i = 0; i < data.length; i++) {
+            const factor = msg[i];
+            if (factor !== 0) {
+              for (let j = 0; j < gen.length; j++) {
+                msg[i + j] ^= gfMul(gen[j], factor);
+              }
+            }
+          }
+          return msg.slice(data.length);
+        }
+
+        // Capacità byte per versioni 1..10 con Error Correction Level L (in byte)
+        const VERSION_L_CAPACITIES = {
+          1: 17,
+          2: 32,
+          3: 53,
+          4: 78,
+          5: 106,
+          6: 134,
+          7: 154,
+          8: 192,
+          9: 230,
+          10: 271
+        };
+
+        // Parametri EC (totale codeword, data codeword, blocchi) per versioni 1..10 livello L
+        const VERSION_EC_INFO = {
+          1: { total: 26, blocks: [{ count: 1, dataLen: 19, ecLen: 7 }] },
+          2: { total: 44, blocks: [{ count: 1, dataLen: 34, ecLen: 10 }] },
+          3: { total: 70, blocks: [{ count: 1, dataLen: 55, ecLen: 15 }] },
+          4: { total: 100, blocks: [{ count: 1, dataLen: 80, ecLen: 20 }] },
+          5: { total: 134, blocks: [{ count: 1, dataLen: 108, ecLen: 26 }] },
+          6: { total: 172, blocks: [{ count: 1, dataLen: 136, ecLen: 36 }] },
+          7: { total: 196, blocks: [{ count: 2, dataLen: 78, ecLen: 20 }] },
+          8: { total: 242, blocks: [{ count: 2, dataLen: 97, ecLen: 24 }] },
+          9: { total: 292, blocks: [{ count: 2, dataLen: 116, ecLen: 30 }] },
+          10: { total: 346, blocks: [{ count: 2, dataLen: 68, ecLen: 18 }, { count: 2, dataLen: 69, ecLen: 18 }] }
+        };
+
+        const ALIGNMENT_CENTERS = {
+          2: [6, 18],
+          3: [6, 22],
+          4: [6, 26],
+          5: [6, 30],
+          6: [6, 34],
+          7: [6, 22, 38],
+          8: [6, 24, 42],
+          9: [6, 26, 46],
+          10: [6, 28, 50]
+        };
+
+        function utf8Bytes(str) {
+          if (typeof TextEncoder !== 'undefined') {
+            return Array.from(new TextEncoder().encode(str));
+          }
+          const out = [];
+          for (let i = 0; i < str.length; i++) {
+            const c = str.charCodeAt(i);
+            if (c < 0x80) out.push(c);
+            else if (c < 0x800) {
+              out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+            } else {
+              out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+            }
+          }
+          return out;
+        }
+
+        function buildCodewords(bytes, version) {
+          const info = VERSION_EC_INFO[version];
+          const totalDataCodewords = info.blocks.reduce((sum, b) => sum + b.count * b.dataLen, 0);
+          const countBits = version <= 9 ? 8 : 16;
+
+          const bits = [];
+          const pushBits = (val, len) => {
+            for (let i = len - 1; i >= 0; i--) {
+              bits.push((val >> i) & 1);
+            }
+          };
+
+          // Modalità Byte = 0100
+          pushBits(0b0100, 4);
+          pushBits(bytes.length, countBits);
+          bytes.forEach((b) => pushBits(b, 8));
+
+          const maxBits = totalDataCodewords * 8;
+          const terminatorLen = Math.min(4, maxBits - bits.length);
+          if (terminatorLen > 0) pushBits(0, terminatorLen);
+
+          while (bits.length % 8 !== 0) bits.push(0);
+
+          const dataCodewords = [];
+          for (let i = 0; i < bits.length; i += 8) {
+            let byteVal = 0;
+            for (let j = 0; j < 8; j++) byteVal = (byteVal << 1) | bits[i + j];
+            dataCodewords.push(byteVal);
+          }
+
+          const padBytes = [0xec, 0x11];
+          let padIdx = 0;
+          while (dataCodewords.length < totalDataCodewords) {
+            dataCodewords.push(padBytes[padIdx % 2]);
+            padIdx++;
+          }
+
+          // Suddivisione in blocchi e calcolo EC
+          const dataBlocks = [];
+          const ecBlocks = [];
+          let offset = 0;
+          for (const grp of info.blocks) {
+            for (let c = 0; c < grp.count; c++) {
+              const slice = dataCodewords.slice(offset, offset + grp.dataLen);
+              offset += grp.dataLen;
+              dataBlocks.push(slice);
+              ecBlocks.push(rsComputeEC(slice, grp.ecLen));
+            }
+          }
+
+          // Interleaving data e EC
+          const finalCodewords = [];
+          const maxDataLen = Math.max(...dataBlocks.map((b) => b.length));
+          for (let i = 0; i < maxDataLen; i++) {
+            for (const blk of dataBlocks) {
+              if (i < blk.length) finalCodewords.push(blk[i]);
+            }
+          }
+          const maxEcLen = Math.max(...ecBlocks.map((b) => b.length));
+          for (let i = 0; i < maxEcLen; i++) {
+            for (const blk of ecBlocks) {
+              if (i < blk.length) finalCodewords.push(blk[i]);
+            }
+          }
+
+          return finalCodewords;
+        }
+
+        function createMatrix(version) {
+          const size = 17 + version * 4;
+          const grid = Array.from({ length: size }, () => new Array(size).fill(null));
+          const reserved = Array.from({ length: size }, () => new Array(size).fill(false));
+
+          const setMod = (r, c, val, isFunc = true) => {
+            if (r >= 0 && r < size && c >= 0 && c < size) {
+              grid[r][c] = val ? 1 : 0;
+              if (isFunc) reserved[r][c] = true;
+            }
+          };
+
+          const drawFinder = (topR, leftC) => {
+            for (let r = -1; r <= 7; r++) {
+              for (let c = -1; c <= 7; c++) {
+                const rr = topR + r;
+                const cc = leftC + c;
+                if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+                const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+                const border = r === 0 || r === 6 || c === 0 || c === 6;
+                const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+                setMod(rr, cc, inBox && (border || center), true);
+              }
+            }
+          };
+
+          drawFinder(0, 0);
+          drawFinder(0, size - 7);
+          drawFinder(size - 7, 0);
+
+          // Timing patterns
+          for (let i = 8; i < size - 8; i++) {
+            setMod(6, i, i % 2 === 0, true);
+            setMod(i, 6, i % 2 === 0, true);
+          }
+
+          // Alignment patterns per versioni >= 2
+          const centers = ALIGNMENT_CENTERS[version];
+          if (centers) {
+            for (const r of centers) {
+              for (const c of centers) {
+                const overlapsFinder =
+                  (r <= 8 && c <= 8) ||
+                  (r <= 8 && c >= size - 9) ||
+                  (r >= size - 9 && c <= 8);
+                if (overlapsFinder) continue;
+                for (let dr = -2; dr <= 2; dr++) {
+                  for (let dc = -2; dc <= 2; dc++) {
+                    const isDark = Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0);
+                    setMod(r + dr, c + dc, isDark, true);
+                  }
+                }
+              }
+            }
+          }
+
+          // Dark module fisso
+          setMod(4 * version + 9, 8, 1, true);
+
+          // Riserva area format info (senza scrivere ancora dati)
+          for (let i = 0; i < 9; i++) {
+            if (i < size) {
+              reserved[8][i] = true;
+              reserved[i][8] = true;
+            }
+          }
+          for (let i = 0; i < 8; i++) {
+            reserved[8][size - 1 - i] = true;
+            reserved[size - 1 - i][8] = true;
+          }
+
+          return { size, grid, reserved };
+        }
+
+        function placeDataBits(matrix, codewords) {
+          const { size, grid, reserved } = matrix;
+          let bitIdx = 0;
+          const totalBits = codewords.length * 8;
+          let upward = true;
+
+          for (let col = size - 1; col >= 1; col -= 2) {
+            if (col === 6) col = 5;
+            for (let step = 0; step < size; step++) {
+              const row = upward ? size - 1 - step : step;
+              for (let dx = 0; dx <= 1; dx++) {
+                const c = col - dx;
+                if (reserved[row][c]) continue;
+                let bit = 0;
+                if (bitIdx < totalBits) {
+                  const cw = codewords[bitIdx >> 3];
+                  bit = (cw >> (7 - (bitIdx & 7))) & 1;
+                  bitIdx++;
+                }
+                grid[row][c] = bit;
+              }
+            }
+            upward = !upward;
+          }
+        }
+
+        // Format info precalcolate per ECC L (01) e maschere 0..7
+        const FORMAT_BITS_L = [
+          0x77c4, 0x72f3, 0x7daa, 0x789d, 0x662f, 0x6318, 0x6c41, 0x6976
+        ];
+
+        function applyMaskAndFormat(matrix, maskId = 0) {
+          const { size, grid, reserved } = matrix;
+          const maskFn = [
+            (r, c) => (r + c) % 2 === 0,
+            (r, c) => r % 2 === 0,
+            (r, c) => c % 3 === 0,
+            (r, c) => (r + c) % 3 === 0,
+            (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+            (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+            (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+            (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0
+          ][maskId] || ((r, c) => (r + c) % 2 === 0);
+
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (!reserved[r][c] && maskFn(r, c)) {
+                grid[r][c] ^= 1;
+              }
+            }
+          }
+
+          const fmt = FORMAT_BITS_L[maskId] & 0x7fff;
+          const getBit = (idx) => (fmt >> (14 - idx)) & 1;
+
+          // Posizionamento bit format info attorno ai finder
+          const topLeftCoords = [
+            [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [7, 8], [8, 8],
+            [8, 7], [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0]
+          ];
+          for (let i = 0; i < 15; i++) {
+            const [r, c] = topLeftCoords[i];
+            grid[r][c] = getBit(i);
+          }
+
+          for (let i = 0; i < 8; i++) {
+            grid[8][size - 1 - i] = getBit(i);
+          }
+          for (let i = 0; i < 7; i++) {
+            grid[size - 7 + i][8] = getBit(8 + i);
+          }
+        }
+
+        function encode(text) {
+          const bytes = utf8Bytes(String(text ?? ''));
+          for (let v = 1; v <= 10; v++) {
+            if (bytes.length <= VERSION_L_CAPACITIES[v]) {
+              const codewords = buildCodewords(bytes, v);
+              const matrix = createMatrix(v);
+              placeDataBits(matrix, codewords);
+              applyMaskAndFormat(matrix, 0);
+              return { version: v, size: matrix.size, modules: matrix.grid };
+            }
+          }
+          return null;
+        }
+
+        function renderToCanvas(text, canvas, targetPx = 196) {
+          const qr = encode(text);
+          const ctx = canvas.getContext('2d');
+          canvas.width = targetPx;
+          canvas.height = targetPx;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetPx, targetPx);
+
+          if (!qr) {
+            return false;
+          }
+
+          const quietModules = 4;
+          const totalCells = qr.size + quietModules * 2;
+          const cellSize = targetPx / totalCells;
+
+          ctx.fillStyle = '#0f172a';
+          for (let r = 0; r < qr.size; r++) {
+            for (let c = 0; c < qr.size; c++) {
+              if (qr.modules[r][c]) {
+                const x0 = Math.floor((c + quietModules) * cellSize);
+                const y0 = Math.floor((r + quietModules) * cellSize);
+                const x1 = Math.ceil((c + quietModules + 1) * cellSize);
+                const y1 = Math.ceil((r + quietModules + 1) * cellSize);
+                ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+              }
+            }
+          }
+          return true;
+        }
+
+        return { encode, renderToCanvas };
+      })();
+
+      // ==================== QR CODE UNIVOCO: GENERAZIONE, DOWNLOAD & RICEZIONE ====================
+
+      function encodeBase64Utf8(str) {
+        try {
+          const bytes = new TextEncoder().encode(str);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          return btoa(bin);
+        } catch (_) {
+          return btoa(unescape(encodeURIComponent(str)));
+        }
+      }
+
+      function decodeBase64Utf8(b64) {
+        const clean = String(b64 ?? '').trim().replace(/\s+/g, '');
+        const bin = atob(clean);
+        if (typeof TextDecoder !== 'undefined') {
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return new TextDecoder().decode(bytes);
+        }
+        return decodeURIComponent(escape(bin));
+      }
+
+      function buildUniqueQrCodeString(records) {
+        const compactList = records.map((r) => [
+          r.cno || '',
+          r.splitter || '',
+          r.permuta || '',
+          r.nome || '',
+          r.cognome || '',
+          r.paese || ''
+        ]);
+        const seedStr = JSON.stringify(compactList);
+        let hash = 2166136261;
+        for (let i = 0; i < seedStr.length; i++) {
+          hash ^= seedStr.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+        const uniqueHash = (hash >>> 0).toString(36).toUpperCase();
+        const encoded = encodeBase64Utf8(JSON.stringify({ uid: uniqueHash, d: compactList }));
+        return {
+          uniqueId: `UID-${uniqueHash}-${records.length}R`,
+          payload: `${QR_PREFIX}${encoded}`
+        };
+      }
+
+      function parseUniqueQrOrJsonInput(rawInput) {
+        const trimmed = String(rawInput ?? '').trim();
+        if (!trimmed) {
+          throw new Error('Inserisci o scansiona un codice QR valido');
+        }
+
+        let jsonStr = trimmed;
+        if (trimmed.startsWith(QR_PREFIX)) {
+          jsonStr = decodeBase64Utf8(trimmed.slice(QR_PREFIX.length));
+        } else {
+          const idx = trimmed.indexOf(QR_PREFIX);
+          if (idx !== -1) {
+            const after = trimmed.slice(idx + QR_PREFIX.length).split(/\s+/)[0];
+            jsonStr = decodeBase64Utf8(after);
+          }
+        }
+
+        const parsed = JSON.parse(jsonStr);
+
+        // Formato compatto generato da ARCQR1:
+        if (parsed && Array.isArray(parsed.d)) {
+          return parsed.d.map((arr) => sanitizeRecord({
+            cno: arr?.[0] ?? '',
+            splitter: arr?.[1] ?? '',
+            permuta: arr?.[2] ?? '',
+            nome: arr?.[3] ?? '',
+            cognome: arr?.[4] ?? '',
+            paese: arr?.[5] ?? ''
+          })).filter(Boolean);
+        }
+
+        // Formato JSON completo o array di record
+        if (Array.isArray(parsed)) {
+          return parsed.map(sanitizeRecord).filter(Boolean);
+        }
+        if (parsed && Array.isArray(parsed.records)) {
+          return parsed.records.map(sanitizeRecord).filter(Boolean);
+        }
+
+        throw new Error('Payload non riconosciuto');
+      }
+
+      function renderQrSharePanel() {
+        if (!dom['qr-render-box']) return;
+        const scope = dom['qr-scope-select']?.value || 'all';
+        const recordsForQr = scope === 'filtered' ? getFilteredRecords() : archive;
+        const { uniqueId, payload } = buildUniqueQrCodeString(recordsForQr);
+        lastGeneratedQrPayload = payload;
+
+        if (dom['qr-payload-output']) dom['qr-payload-output'].value = payload;
+        if (dom['qr-unique-id-label']) dom['qr-unique-id-label'].textContent = `Codice Univoco: ${uniqueId}`;
+        if (dom['qr-meta-label']) {
+          dom['qr-meta-label'].textContent = `${recordsForQr.length} record inclusi · Lunghezza codice: ${payload.length} caratteri`;
+        }
+        if (dom['qr-payload-stats']) {
+          dom['qr-payload-stats'].textContent = `${recordsForQr.length} record · ${payload.length} car.`;
+        }
+
+        dom['qr-render-box'].innerHTML = '';
+        const canvas = document.createElement('canvas');
+        const matrixOk = PureQR.renderToCanvas(payload, canvas, 196);
+        dom['qr-render-box'].appendChild(canvas);
+
+        if (dom['qr-size-warning']) {
+          dom['qr-size-warning'].classList.toggle('hidden', matrixOk);
+        }
+        if (!matrixOk) {
+          // Disegna un badge leggibile sul canvas quando il payload supera la capacità matrice QR v10
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(0, 0, 196, 196);
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(6, 6, 184, 184);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Archivio Esteso', 98, 76);
+          ctx.font = '11px sans-serif';
+          ctx.fillStyle = '#475569';
+          ctx.fillText(`${recordsForQr.length} record (${payload.length} car.)`, 98, 98);
+          ctx.fillText('Usa "Copia Codice Univoco"', 98, 120);
+          ctx.fillText('o "Scarica File JSON"', 98, 138);
+        }
+      }
+
+      function downloadQrPng() {
+        const canvas = dom['qr-render-box']?.querySelector('canvas');
+        if (!canvas) {
+          showToast('QR Code non disponibile', 'warning');
+          return;
+        }
+        try {
+          const url = canvas.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'archivio-qr-univoco.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast('Immagine QR Code salvata (.PNG)', 'success');
+        } catch (_) {
+          showToast('Impossibile esportare il PNG del QR', 'error');
+        }
+      }
+
+      function setQrSubTab(tab) {
+        const isSend = tab === 'send';
+        dom['panel-qr-send'].classList.toggle('hidden', !isSend);
+        dom['panel-qr-receive'].classList.toggle('hidden', isSend);
+
+        dom['tab-qr-send'].className = isSend
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-xs transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition';
+
+        dom['tab-qr-receive'].className = !isSend
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-xs transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition';
+
+        if (isSend) {
+          stopCameraScanner();
+          renderQrSharePanel();
+        }
+      }
+
+      // ==================== FOTOCAMERA & LETTURA IMMAGINE QR ====================
+
+      function stopCameraScanner() {
+        if (cameraScanTimer) {
+          clearInterval(cameraScanTimer);
+          cameraScanTimer = null;
+        }
+        if (cameraStream) {
+          try {
+            cameraStream.getTracks().forEach((t) => t.stop());
+          } catch (_) {}
+          cameraStream = null;
+        }
+        if (dom['qr-camera-video']) {
+          dom['qr-camera-video'].srcObject = null;
+        }
+        if (dom['qr-reader-container']) {
+          dom['qr-reader-container'].classList.add('hidden');
+        }
+        if (dom['btn-start-camera']) dom['btn-start-camera'].classList.remove('hidden');
+        if (dom['btn-stop-camera']) dom['btn-stop-camera'].classList.add('hidden');
+      }
+
+      async function startCameraScanner() {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+          showToast('Fotocamera non disponibile: incolla il Codice Univoco o carica un file JSON', 'warning');
+          return;
+        }
+
+        try {
+          stopCameraScanner();
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+          cameraStream = stream;
+          dom['qr-camera-video'].srcObject = stream;
+          await dom['qr-camera-video'].play();
+          dom['qr-reader-container'].classList.remove('hidden');
+          dom['btn-start-camera'].classList.add('hidden');
+          dom['btn-stop-camera'].classList.remove('hidden');
+
+          if ('BarcodeDetector' in window) {
+            try {
+              barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            } catch (_) {
+              barcodeDetector = null;
+            }
+          }
+
+          dom['qr-camera-status'].textContent = barcodeDetector
+            ? 'Fotocamera attiva: inquadra un QR Code...'
+            : 'Fotocamera attiva: se non rileva automaticamente, copia/incolla il Codice Univoco o carica una foto.';
+
+          if (barcodeDetector) {
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            cameraScanTimer = setInterval(async () => {
+              try {
+                const video = dom['qr-camera-video'];
+                if (!video || video.readyState < 2) return;
+                tempCanvas.width = video.videoWidth || 320;
+                tempCanvas.height = video.videoHeight || 240;
+                tempCtx.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
+                const codes = await barcodeDetector.detect(tempCanvas);
+                if (codes && codes.length > 0 && codes[0].rawValue) {
+                  dom['qr-paste-input'].value = codes[0].rawValue;
+                  stopCameraScanner();
+                  showToast('QR Code rilevato dalla fotocamera', 'success');
+                }
+              } catch (_) {}
+            }, 450);
+          }
+        } catch (_) {
+          stopCameraScanner();
+          showToast('Permesso fotocamera non concesso o non disponibile in questo contesto', 'warning');
+        }
+      }
+
+      async function handleQrImageUpload(file) {
+        if (!file) return;
+        try {
+          if ('BarcodeDetector' in window) {
+            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            const imgBitmap = await createImageBitmap(file);
+            const results = await detector.detect(imgBitmap);
+            if (results && results.length > 0 && results[0].rawValue) {
+              dom['qr-paste-input'].value = results[0].rawValue;
+              showToast('QR Code letto dall\'immagine: clicca "Applica Archivio Ricevuto"', 'success');
+              return;
+            }
+          }
+          showToast('Immagine caricata: se il browser non decodifica la foto, incolla il Codice Univoco o il JSON nell\'area testo', 'info');
+        } catch (_) {
+          showToast('Lettura immagine non supportata qui: incolla il Codice Univoco o il JSON', 'info');
+        }
+      }
+
+      async function handleApplyQrImport() {
+        const raw = dom['qr-paste-input']?.value || '';
+        try {
+          const records = parseUniqueQrOrJsonInput(raw);
+          if (!Array.isArray(records) || records.length === 0) {
+            showToast('Nessun record valido trovato nel codice o JSON', 'warning');
+            return;
+          }
+
+          const selectedMode = document.querySelector('input[name="qr-import-mode"]:checked')?.value || 'merge';
+          if (selectedMode === 'replace') {
+            const confirmed = await openConfirmDialog({
+              title: 'Sostituisci intero archivio',
+              message: `Stai per sostituire l'archivio attuale (${archive.length} record) con i ${records.length} record ricevuti. Confermi?`,
+              okText: 'Sostituisci archivio'
+            });
+            if (!confirmed) return;
+            const total = await applyRecordsImport(records, 'replace');
+            dom['qr-paste-input'].value = '';
+            showToast(`Archivio sostituito con ${total} record e salvato in JSON`, 'success');
+          } else {
+            const added = await applyRecordsImport(records, 'merge');
+            dom['qr-paste-input'].value = '';
+            showToast(`Aggiunti ${added} nuovi record all'archivio e salvato in JSON`, 'success');
+          }
+        } catch (err) {
+          showToast(err?.message || 'Codice o JSON non valido', 'error');
+        }
+      }
+
+      // ==================== RENDER COORDINATO & EVENT LISTENER ====================
+
+      function updateBadgesAndStats() {
+        if (dom['nav-archivio-count']) {
+          dom['nav-archivio-count'].textContent = String(archive.length);
+        }
+        if (dom['backup-record-summary']) {
+          dom['backup-record-summary'].textContent = `Record attualmente salvati in archivio: ${archive.length}`;
+        }
+        updateJsonPreviewBox();
+      }
+
+      function renderAllViews() {
+        updateBadgesAndStats();
+        renderSearchPage();
+        renderRecentRecordsSidebar();
+        renderArchivePage();
+        if (currentPage === 'backup') {
+          renderQrSharePanel();
+        }
+      }
+
+      function bindAllEvents() {
+        // Delegazione link pagine
+        document.addEventListener('click', (e) => {
+          const pageBtn = e.target.closest('[data-page-link]');
+          if (pageBtn) {
+            const targetPage = pageBtn.dataset.pageLink;
+            navigateToPage(targetPage, {
+              focusSearch: targetPage === 'ricerca',
+              focusAdd: targetPage === 'aggiungi'
+            });
+            return;
+          }
+
+          const copyBtn = e.target.closest('[data-copy-text]');
+          if (copyBtn) {
+            copyToClipboard(copyBtn.dataset.copyText, 'Dati record');
+            return;
+          }
+
+          const editBtn = e.target.closest('[data-edit-record]');
+          if (editBtn) {
+            openEditModal(editBtn.dataset.editRecord);
+            return;
+          }
+
+          const delBtn = e.target.closest('[data-delete-record]');
+          if (delBtn) {
+            deleteRecordById(delBtn.dataset.deleteRecord);
+          }
+        });
+
+        // Tema
+        dom['btn-theme-toggle']?.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.contains('dark');
+          applyTheme(!isDark);
+        });
+
+        // Ricerca: modalità e input
+        document.querySelectorAll('.search-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            searchMode = btn.dataset.searchMode || 'all';
+            renderSearchPage();
+            if (currentPage === 'backup') renderQrSharePanel();
+          });
+        });
+
+        dom['search-global-input']?.addEventListener('input', () => {
+          renderSearchPage();
+          if (currentPage === 'backup') renderQrSharePanel();
+        });
+
+        dom['btn-clear-search']?.addEventListener('click', () => {
+          dom['search-global-input'].value = '';
+          renderSearchPage();
+          dom['search-global-input'].focus();
+        });
+
+        document.querySelectorAll('.field-filter').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            renderSearchPage();
+            if (currentPage === 'backup') renderQrSharePanel();
+          });
+        });
+
+        dom['btn-reset-all-filters']?.addEventListener('click', resetSearchFilters);
+        dom['btn-empty-reset-filters']?.addEventListener('click', resetSearchFilters);
+
+        // Pagina Aggiungi / Modifica
+        dom['record-page-form']?.addEventListener('submit', handleAddPageSubmit);
+        dom['btn-reset-add-form']?.addEventListener('click', clearAddForm);
+        dom['btn-cancel-edit-page']?.addEventListener('click', clearAddForm);
+
+        // Modale Modifica Rapida
+        dom['edit-record-form']?.addEventListener('submit', handleEditModalSubmit);
+        dom['btn-close-edit-modal']?.addEventListener('click', closeEditModal);
+        dom['btn-cancel-edit-modal']?.addEventListener('click', closeEditModal);
+        dom['edit-modal']?.addEventListener('click', (e) => {
+          if (e.target === dom['edit-modal']) closeEditModal();
+        });
+
+        // Modale Conferma
+        dom['confirm-ok-btn']?.addEventListener('click', () => closeConfirmDialog(true));
+        dom['confirm-cancel-btn']?.addEventListener('click', () => closeConfirmDialog(false));
+        dom['confirm-modal']?.addEventListener('click', (e) => {
+          if (e.target === dom['confirm-modal']) closeConfirmDialog(false);
+        });
+
+        // Pagina Archivio
+        dom['arch-filter-input']?.addEventListener('input', renderArchivePage);
+        dom['arch-sort-select']?.addEventListener('change', renderArchivePage);
+        dom['view-table-btn']?.addEventListener('click', () => {
+          archiveViewMode = 'table';
+          renderArchivePage();
+        });
+        dom['view-cards-btn']?.addEventListener('click', () => {
+          archiveViewMode = 'cards';
+          renderArchivePage();
+        });
+        dom['arch-btn-clear-all']?.addEventListener('click', handleClearArchiveWithDoubleConfirm);
+        dom['btn-backup-clear-all']?.addEventListener('click', handleClearArchiveWithDoubleConfirm);
+
+        // Pagina Backup: Auto-Save, Auto-Load, File JSON
+        dom['toggle-auto-save']?.addEventListener('change', async (e) => {
+          autoSaveEnabled = Boolean(e.target.checked);
+          try {
+            localStorage.setItem(AUTOSAVE_PREF_KEY, autoSaveEnabled ? 'true' : 'false');
+          } catch (_) {}
+          if (autoSaveEnabled) {
+            await saveArchiveToStorage(true, { forceWrite: true });
+            showToast('Salvataggio automatico JSON riattivato', 'success');
+          } else {
+            updateSyncIndicators({
+              status: 'saved',
+              customNote: 'Salvataggio automatico JSON messo in pausa'
+            });
+            showToast('Salvataggio automatico JSON in pausa', 'info');
+          }
+        });
+
+        dom['btn-reload-json-now']?.addEventListener('click', async () => {
+          await loadArchiveFromStorage({ manualTrigger: true });
+          renderAllViews();
+        });
+
+        dom['btn-reconnect-file']?.addEventListener('click', reconnectLinkedFileNow);
+        dom['btn-link-local-file']?.addEventListener('click', linkNewAutoSaveFile);
+        dom['btn-open-linked-file']?.addEventListener('click', linkExistingAutoSaveFile);
+        dom['btn-export-json']?.addEventListener('click', exportArchiveJsonDownload);
+        dom['btn-copy-json-preview']?.addEventListener('click', () => {
+          copyToClipboard(serializeArchiveToJson(archive), 'Archivio JSON');
+        });
+
+        dom['input-import-json']?.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const records = parseRecordsFromJsonText(text);
+            if (!Array.isArray(records) || records.length === 0) {
+              showToast('Nessun record valido trovato nel file JSON', 'warning');
+              return;
+            }
+            openJsonImportModeModal(records, `"${file.name}"`);
+          } catch (_) {
+            showToast('File JSON non valido o malformato', 'error');
+          }
+        });
+
+        dom['json-btn-merge']?.addEventListener('click', async () => {
+          if (!pendingJsonRecords) return;
+          const list = pendingJsonRecords;
+          closeJsonImportModeModal();
+          const added = await applyRecordsImport(list, 'merge');
+          showToast(`Aggiunti ${added} record all'archivio e salvato in JSON`, 'success');
+        });
+
+        dom['json-btn-replace']?.addEventListener('click', async () => {
+          if (!pendingJsonRecords) return;
+          const list = pendingJsonRecords;
+          closeJsonImportModeModal();
+          const count = await applyRecordsImport(list, 'replace');
+          showToast(`Archivio sostituito con ${count} record e salvato in JSON`, 'success');
+        });
+
+        dom['json-btn-cancel']?.addEventListener('click', closeJsonImportModeModal);
+        dom['json-mode-modal']?.addEventListener('click', (e) => {
+          if (e.target === dom['json-mode-modal']) closeJsonImportModeModal();
+        });
+
+        dom['btn-load-demo']?.addEventListener('click', async () => {
+          const freshDemo = DEMO_RECORDS.map((d) => ({ ...d, id: generateId(), updatedAt: Date.now() }));
+          const added = await applyRecordsImport(freshDemo, 'merge');
+          showToast(`Aggiunti ${added} record di esempio e salvato in JSON`, 'success');
+        });
+
+        // QR Code Univoco: Invia & Ricevi
+        dom['tab-qr-send']?.addEventListener('click', () => setQrSubTab('send'));
+        dom['tab-qr-receive']?.addEventListener('click', () => setQrSubTab('receive'));
+        dom['qr-scope-select']?.addEventListener('change', renderQrSharePanel);
+        dom['btn-download-qr-png']?.addEventListener('click', downloadQrPng);
+        dom['btn-copy-qr-payload']?.addEventListener('click', () => {
+          copyToClipboard(lastGeneratedQrPayload || dom['qr-payload-output']?.value || '', 'Codice Univoco QR');
+        });
+
+        dom['btn-start-camera']?.addEventListener('click', startCameraScanner);
+        dom['btn-stop-camera']?.addEventListener('click', stopCameraScanner);
+        dom['input-qr-image']?.addEventListener('change', (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) handleQrImageUpload(f);
+        });
+        dom['btn-apply-qr-import']?.addEventListener('click', handleApplyQrImport);
+
+        // Hash URL change
+        window.addEventListener('hashchange', () => {
+          const hashPage = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+          if (VALID_PAGES.includes(hashPage) && hashPage !== currentPage) {
+            navigateToPage(hashPage);
+          }
+        });
+
+        // Salvataggio sincrono su uscita/nascondimento scheda
+        window.addEventListener('pagehide', () => {
+          stopCameraScanner();
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
+            localStorage.setItem(JSON_SNAPSHOT_KEY, serializeArchiveToJson(archive));
+          } catch (_) {}
+        });
+
+        // Escape per chiudere modali
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if (!dom['confirm-modal'].classList.contains('hidden')) closeConfirmDialog(false);
+            else if (!dom['json-mode-modal'].classList.contains('hidden')) closeJsonImportModeModal();
+            else if (!dom['edit-modal'].classList.contains('hidden')) closeEditModal();
+          }
+        });
+      }
+
+      // ==================== AVVIO SICURO ====================
+
+      async function bootApp() {
+        try {
+          cacheDomElements();
+          initTheme();
+          bindAllEvents();
+
+          const initialHash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+          const startPage = VALID_PAGES.includes(initialHash) ? initialHash : 'ricerca';
+
+          await loadArchiveFromStorage({ manualTrigger: false });
+          navigateToPage(startPage);
+        } catch (err) {
+          console.error('Errore durante l\'avvio dell\'applicazione:', err);
+          archive = DEMO_RECORDS.map((d) => ({ ...d }));
+          renderAllViews();
+          showToast('Avvio completato in modalità di sicurezza locale', 'warning');
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootApp);
+      } else {
+        bootApp();
+      }
+    })();
+  </script>
+</body>
+</html>
